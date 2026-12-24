@@ -1,0 +1,337 @@
+// Package cli implements the crisol commands.
+package cli
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+	"text/tabwriter"
+	"time"
+
+	"github.com/chispero-labs/crisol/internal/acp"
+	"github.com/chispero-labs/crisol/internal/config"
+	"github.com/chispero-labs/crisol/internal/project"
+	"github.com/chispero-labs/crisol/internal/sandbox"
+)
+
+const usage = `crisol runs AI coding agents in isolated sandboxes.
+
+Usage:
+  crisol <agent> [folder] [-- agent args]   open an agent in its sandbox
+  crisol setup <agent> [folder]             create the sandbox ahead of time
+  crisol acp <agent> [--project folder]     serve the agent to an editor over ACP
+  crisol stop <agent> [folder]              stop a sandbox, keeping its contents
+  crisol ls                                 list crisol's sandboxes
+  crisol agents                             list the available agents
+  crisol doctor                             check that everything is ready
+  crisol update                             update crisol
+  crisol version                            show the version
+
+The folder defaults to the current one. Settings: ~/.config/crisol/config.toml
+`
+
+var commands = []string{"setup", "acp", "stop", "ls", "agents", "doctor", "update", "version", "help"}
+
+type app struct {
+	sbx     sandbox.SBX
+	cfg     *config.Config
+	confDir string
+	version string
+}
+
+// Run executes a command and returns the process exit code.
+func Run(args []string, version string) int {
+	err := run(args, version)
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() > 0 {
+		return exit.ExitCode()
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "crisol:", err)
+		return 1
+	}
+	return 0
+}
+
+func run(args []string, version string) error {
+	if len(args) == 0 {
+		fmt.Print(usage)
+		return nil
+	}
+	cmd, rest := args[0], args[1:]
+	switch cmd {
+	case "help", "-h", "--help":
+		fmt.Print(usage)
+		return nil
+	case "version", "--version":
+		fmt.Println("crisol", version)
+		return nil
+	case "update":
+		return update()
+	}
+	dir, err := config.Dir()
+	if err != nil {
+		return err
+	}
+	cfg, err := config.Load(dir)
+	if err != nil {
+		return err
+	}
+	for _, name := range cfg.Names() {
+		if slices.Contains(commands, name) {
+			return fmt.Errorf("agent name %q is a crisol command; rename it in the config", name)
+		}
+	}
+	a := &app{cfg: cfg, confDir: dir, version: version}
+	switch cmd {
+	case "agents":
+		for _, n := range cfg.Names() {
+			fmt.Println(n)
+		}
+		return nil
+	case "ls":
+		return a.list()
+	case "doctor":
+		return a.doctor()
+	case "setup":
+		t, err := a.target(rest)
+		if err != nil {
+			return err
+		}
+		return a.prepare(t)
+	case "stop":
+		t, err := a.target(rest)
+		if err != nil {
+			return err
+		}
+		return a.sbx.Stop(t.name)
+	case "acp":
+		return a.acp(rest)
+	default:
+		return a.open(args)
+	}
+}
+
+type target struct {
+	agent   config.Agent
+	project string
+	name    string
+}
+
+func (a *app) target(args []string) (*target, error) {
+	if len(args) == 0 {
+		return nil, fmt.Errorf("which agent? one of: %s", strings.Join(a.cfg.Names(), ", "))
+	}
+	if len(args) > 2 {
+		return nil, fmt.Errorf("unexpected argument %q", args[2])
+	}
+	agent, ok := a.cfg.Agents[args[0]]
+	if !ok {
+		return nil, fmt.Errorf("unknown command or agent %q; run crisol help", args[0])
+	}
+	dir := "."
+	if len(args) == 2 {
+		dir = args[1]
+	}
+	path, err := project.Resolve(dir, a.confDir)
+	if err != nil {
+		return nil, err
+	}
+	return &target{agent, path, project.SandboxName(args[0], path)}, nil
+}
+
+// prepare creates the sandbox if needed and runs the agent's install script.
+func (a *app) prepare(t *target) error {
+	var mounts []string
+	for _, m := range t.agent.Mounts {
+		arg, err := config.MountArg(m)
+		if err != nil {
+			return err
+		}
+		mounts = append(mounts, arg)
+	}
+	err := a.sbx.Ensure(sandbox.Spec{
+		Name: t.name, Agent: t.agent.Sandbox, Project: t.project,
+		CPUs: a.cfg.CPUs, Memory: a.cfg.Memory, Mounts: mounts,
+	})
+	if err != nil {
+		return err
+	}
+	if t.agent.Install != "" {
+		return a.sbx.Script(t.name, t.agent.Install)
+	}
+	return nil
+}
+
+func (a *app) open(args []string) error {
+	var extra []string
+	if i := slices.Index(args, "--"); i >= 0 {
+		args, extra = args[:i], args[i+1:]
+	}
+	t, err := a.target(args)
+	if err != nil {
+		return err
+	}
+	if err := a.prepare(t); err != nil {
+		return err
+	}
+	var cmd *exec.Cmd
+	if len(t.agent.Command) > 0 {
+		cmd = a.sbx.Terminal(t.name, t.project, append(slices.Clone(t.agent.Command), extra...))
+	} else {
+		cmd = a.sbx.Attach(t.name, extra)
+	}
+	// Ctrl-C belongs to the agent.
+	signal.Ignore(os.Interrupt)
+	return cmd.Run()
+}
+
+func (a *app) acp(args []string) error {
+	if len(args) == 0 {
+		return errors.New("usage: crisol acp <agent> [--project folder]")
+	}
+	flags := flag.NewFlagSet("acp", flag.ContinueOnError)
+	dir := flags.String("project", ".", "project folder to share with the agent")
+	if err := flags.Parse(args[1:]); err != nil {
+		return err
+	}
+	if flags.NArg() > 0 {
+		return fmt.Errorf("unexpected argument %q", flags.Arg(0))
+	}
+	t, err := a.target([]string{args[0], *dir})
+	if err != nil {
+		return fmt.Errorf("%w (use --project to choose the folder)", err)
+	}
+	if len(t.agent.ACP) == 0 {
+		return fmt.Errorf("agent %q has no acp command configured", args[0])
+	}
+	if err := a.prepare(t); err != nil {
+		return err
+	}
+	cmd, in, out, err := a.sbx.Pipe(t.name, t.project, t.agent.ACP)
+	if err != nil {
+		return err
+	}
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	editor := &notifyEOF{r: os.Stdin, done: make(chan struct{})}
+	finished := make(chan struct{})
+	defer close(finished)
+	go func() {
+		select {
+		case <-stop:
+			in.Close()
+		case <-editor.done:
+		case <-finished:
+			return
+		}
+		// Closing its stdin asks the agent to exit; don't wait forever.
+		select {
+		case <-time.After(10 * time.Second):
+			_ = cmd.Process.Kill()
+		case <-finished:
+		}
+	}()
+	b := &acp.Bridge{Project: t.project, Log: log.New(os.Stderr, "crisol: ", 0)}
+	if err := b.Run(editor, os.Stdout, in, out); err != nil {
+		in.Close()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return err
+	}
+	return cmd.Wait()
+}
+
+// notifyEOF closes done when the editor disconnects.
+type notifyEOF struct {
+	r      io.Reader
+	done   chan struct{}
+	closed bool
+}
+
+func (n *notifyEOF) Read(p []byte) (int, error) {
+	c, err := n.r.Read(p)
+	if err != nil && !n.closed {
+		n.closed = true
+		close(n.done)
+	}
+	return c, err
+}
+
+func (a *app) list() error {
+	boxes, err := a.sbx.List()
+	if err != nil {
+		return err
+	}
+	w := tabwriter.NewWriter(os.Stdout, 0, 0, 3, ' ', 0)
+	fmt.Fprintln(w, "AGENT\tSTATUS\tPROJECT\tSANDBOX")
+	for _, b := range boxes {
+		if strings.HasPrefix(b.Name, project.SandboxPrefix) {
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", b.Agent, b.Status, strings.Join(b.Workspaces, ", "), b.Name)
+		}
+	}
+	return w.Flush()
+}
+
+func (a *app) doctor() error {
+	failed := false
+	check := func(name, hint string, err error) {
+		if err == nil {
+			fmt.Println("ok    ", name)
+			return
+		}
+		failed = true
+		fmt.Printf("FAILED %s: %v\n", name, err)
+		if hint != "" {
+			fmt.Println("       try:", hint)
+		}
+	}
+	fmt.Println("ok     config:", filepath.Join(a.confDir, "config.toml"))
+	v, err := a.sbx.Version()
+	check("sbx installed "+v, "", err)
+	if err == nil {
+		_, err = a.sbx.List()
+		check("sbx signed in", "sbx login", err)
+		check("sbx network policy", "sbx policy init balanced", a.sbx.CheckPolicy())
+	}
+	for _, n := range a.cfg.Names() {
+		for _, m := range a.cfg.Agents[n].Mounts {
+			_, err := config.MountArg(m)
+			check(n+" mount "+m, "", err)
+		}
+	}
+	if failed {
+		return errors.New("some checks failed")
+	}
+	return nil
+}
+
+func update() error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	if exe, err = filepath.EvalSymlinks(exe); err != nil {
+		return err
+	}
+	if !strings.Contains(exe, "/Caskroom/") {
+		return errors.New("this copy was not installed with Homebrew; get the latest release from https://github.com/chispero-labs/crisol/releases")
+	}
+	for _, args := range [][]string{{"update"}, {"upgrade", "--cask", "chispero-labs/tap/crisol"}} {
+		cmd := exec.Command("brew", args...)
+		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+		if err := cmd.Run(); err != nil {
+			return err
+		}
+	}
+	return nil
+}

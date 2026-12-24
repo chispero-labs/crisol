@@ -1,0 +1,143 @@
+// Package sandbox drives Docker Sandboxes through its sbx command.
+package sandbox
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+)
+
+// Info describes an existing sandbox.
+type Info struct {
+	Name       string   `json:"name"`
+	Agent      string   `json:"agent"`
+	Status     string   `json:"status"`
+	Workspaces []string `json:"workspaces"`
+}
+
+// Spec describes a sandbox to create.
+type Spec struct {
+	Name, Agent, Project, Memory string
+	CPUs                         int
+	Mounts                       []string
+}
+
+// SBX runs the sbx command. Progress goes to stderr, never stdout.
+type SBX struct{}
+
+func (SBX) output(args ...string) ([]byte, error) {
+	out, err := exec.Command("sbx", append([]string{"--no-input"}, args...)...).Output()
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		return out, fmt.Errorf("sbx %s: %s", args[0], strings.TrimSpace(string(ee.Stderr)))
+	}
+	if errors.Is(err, exec.ErrNotFound) {
+		return out, errors.New("sbx is not installed; run: brew trust docker/tap && brew install docker/tap/sbx")
+	}
+	return out, err
+}
+
+func (SBX) quiet(args ...string) error {
+	cmd := exec.Command("sbx", append([]string{"--no-input"}, args...)...)
+	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("sbx %s: %w", args[0], err)
+	}
+	return nil
+}
+
+// Version returns the output of sbx version.
+func (s SBX) Version() (string, error) {
+	out, err := s.output("version")
+	return strings.TrimSpace(string(out)), err
+}
+
+// CheckPolicy fails when sbx has no global network policy.
+func (s SBX) CheckPolicy() error {
+	_, err := s.output("policy", "ls")
+	return err
+}
+
+// List returns all local sandboxes.
+func (s SBX) List() ([]Info, error) {
+	out, err := s.output("ls", "--json")
+	if err != nil {
+		return nil, err
+	}
+	var list []Info
+	if err := json.Unmarshal(out, &list); err != nil {
+		return nil, fmt.Errorf("unexpected output from sbx ls: %w", err)
+	}
+	return list, nil
+}
+
+// Ensure creates the sandbox unless it already exists.
+func (s SBX) Ensure(spec Spec) error {
+	list, err := s.List()
+	if err != nil {
+		return err
+	}
+	for _, b := range list {
+		if b.Name == spec.Name {
+			if len(b.Workspaces) == 0 || b.Workspaces[0] != spec.Project {
+				return fmt.Errorf("sandbox %s exists but is not for %s", b.Name, spec.Project)
+			}
+			return nil
+		}
+	}
+	return s.quiet(createArgs(spec)...)
+}
+
+func createArgs(spec Spec) []string {
+	args := []string{"create", "--name", spec.Name, "--cpus", strconv.Itoa(spec.CPUs),
+		"--memory", spec.Memory, spec.Agent, spec.Project}
+	return append(args, spec.Mounts...)
+}
+
+// Script runs a shell script inside the sandbox.
+func (s SBX) Script(name, script string) error {
+	return s.quiet("exec", name, "sh", "-c", script)
+}
+
+// Stop stops a sandbox and keeps its contents.
+func (s SBX) Stop(name string) error { return s.quiet("stop", name) }
+
+// Attach returns a command that opens the sandbox's own agent UI.
+func (SBX) Attach(name string, args []string) *exec.Cmd {
+	a := []string{"run", "--name", name}
+	if len(args) > 0 {
+		a = append(append(a, "--"), args...)
+	}
+	return terminal(a)
+}
+
+// Terminal returns a command that runs argv interactively in the sandbox.
+func (SBX) Terminal(name, dir string, argv []string) *exec.Cmd {
+	return terminal(append([]string{"exec", "-i", "-t", "-w", dir, name}, argv...))
+}
+
+func terminal(args []string) *exec.Cmd {
+	cmd := exec.Command("sbx", args...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return cmd
+}
+
+// Pipe starts argv in the sandbox with its stdin and stdout connected.
+func (SBX) Pipe(name, dir string, argv []string) (*exec.Cmd, io.WriteCloser, io.ReadCloser, error) {
+	cmd := exec.Command("sbx", append([]string{"--no-input", "exec", "-i", "-w", dir, name}, argv...)...)
+	cmd.Stderr = os.Stderr
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return cmd, in, out, cmd.Start()
+}

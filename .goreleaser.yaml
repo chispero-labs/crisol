@@ -1,0 +1,46 @@
+version: 2
+
+before:
+  hooks:
+    - go mod verify
+    - go test ./...
+
+builds:
+  - main: ./cmd/crisol
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{ .Version }}"]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    # The platforms Docker Sandboxes supports, except Windows.
+    targets: [darwin_arm64, linux_amd64, linux_arm64]
+
+archives:
+  - formats: [tar.gz]
+
+checksum:
+  name_template: checksums.txt
+
+homebrew_casks:
+  - name: crisol
+    binaries: [crisol]
+    repository:
+      owner: chispero-labs
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    homepage: https://github.com/chispero-labs/crisol
+    description: Run AI coding agents in isolated sandboxes
+    skip_upload: auto # keep pre-releases out of the tap
+    caveats: |
+      crisol needs Docker Sandboxes:
+        brew trust docker/tap
+        brew install docker/tap/sbx
+        sbx login
+      Then run: crisol doctor
+    hooks:
+      post:
+        # The binary is not notarized by Apple yet; without this macOS blocks it.
+        # Remove once releases are signed and notarized.
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/crisol"]
+          end
