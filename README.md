@@ -1,5 +1,7 @@
 # crisol
 
+[![CI](https://github.com/chispero-labs/crisol/actions/workflows/ci.yml/badge.svg)](https://github.com/chispero-labs/crisol/actions/workflows/ci.yml)
+
 Run AI coding agents in isolated sandboxes, from the terminal or your IDE.
 
 A *crisol* is a crucible: it safely holds something very hot. Each agent and
@@ -97,5 +99,8 @@ acp = ["my-agent", "acp"]        # editor
 1. Create the public repository `chispero-labs/homebrew-tap`.
 2. Add the secret `HOMEBREW_TAP_TOKEN` to this repository: a fine-grained token
    with *Contents: write* on the tap only.
-3. Make this repository public, so that Homebrew can download releases.
-4. Push a tag: `git tag v0.1.0 && git push origin v0.1.0`
+3. Push a tag: `git tag v0.1.0 && git push origin v0.1.0`
+
+## License
+
+[Apache License 2.0](LICENSE)
