@@ -33,7 +33,8 @@ crisol ls
 crisol stop claude ~/code/app
 ```
 
-Built in: `claude`, `copilot`, `kiro`, `opencode`.
+Built in: `claude`, `copilot`, `kiro`, `lumo` ([Lumo Code](https://proton.me/lumo/code)),
+`mistral` ([Mistral Vibe](https://mistral.ai/products/vibe)) and `opencode`.
 
 ## Sign in
 
@@ -45,7 +46,7 @@ crisol login claude
 |---|---|---|
 | Claude | once for all projects | on your computer; sandboxes only see a placeholder |
 | Copilot | once per project, using your `gh` login after asking you | on your computer; sandboxes only see a placeholder |
-| Kiro, OpenCode | once per project | in that project's sandbox, until it is removed |
+| Kiro, Lumo, Mistral, OpenCode | once per project | in that project's sandbox, until it is removed |
 
 An agent can use a login without being able to read it. The Claude login is
 available to every sandbox, and Copilot's can do whatever your `gh` login allows.
@@ -97,6 +98,7 @@ mounts = ["~/agent-shared:/shared"]
 sandbox = "shell"                # sbx agent name or kit
 install = "command -v my-agent || npm install -g my-agent"
 command = ["my-agent"]           # terminal
+network = ["api.my-agent.example:443"]  # extra hosts, for this agent only
 login = ["my-agent", "login"]    # crisol login my-agent
 acp = ["my-agent", "acp"]        # editor
 ```

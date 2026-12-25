@@ -23,6 +23,12 @@ import (
 //go:embed claude-acp.sh
 var claudeACPInstall string
 
+//go:embed lumo.sh
+var lumoInstall string
+
+//go:embed mistral.sh
+var mistralInstall string
+
 // Agent describes how to run one agent.
 type Agent struct {
 	// Sandbox is an sbx built-in agent name or kit reference.
@@ -34,6 +40,9 @@ type Agent struct {
 	// Install is a shell script run inside the sandbox before the agent
 	// starts. It must be quick when there is nothing to do.
 	Install string `toml:"install"`
+	// Network lists extra hosts the agent needs, such as api.example.com:443.
+	// Only this agent's sandboxes can reach them.
+	Network []string `toml:"network"`
 	// Login signs in interactively inside the sandbox.
 	Login []string `toml:"login"`
 	// Status exits with 0 inside the sandbox when the agent is signed in.
@@ -91,6 +100,24 @@ func builtin() map[string]Agent {
 			ACP:     []string{"opencode", "acp"},
 			Login:   []string{"opencode", "auth", "login"},
 		},
+		"lumo": {
+			Sandbox: "shell",
+			Command: []string{"lumo"},
+			ACP:     []string{"lumo", "acp"},
+			Install: lumoInstall,
+			Network: []string{"lumo.protondownload.com:443", "lumo.proton.me:443", "account.proton.me:443"},
+			Login:   []string{"lumo", "login", "--no-browser"},
+			// whoami succeeds even when signed out.
+			Status: []string{"sh", "-c", "! lumo whoami | grep -q 'Not signed in'"},
+		},
+		"mistral": {
+			Sandbox: "shell",
+			Command: []string{"vibe"},
+			ACP:     []string{"vibe-acp"},
+			Install: mistralInstall,
+			Network: []string{"**.mistral.ai:443"},
+			Login:   []string{"vibe", "--setup"},
+		},
 	}
 }
 
@@ -141,6 +168,7 @@ func Load(dir string) (*Config, error) {
 		if u.Install != "" {
 			a.Install = u.Install
 		}
+		a.Network = append(a.Network, u.Network...)
 		a.Mounts = append(a.Mounts, u.Mounts...)
 		if a.Sandbox == "" {
 			a.Sandbox = "shell"

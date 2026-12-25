@@ -173,6 +173,11 @@ func (a *app) prepare(t *target) error {
 	if err != nil {
 		return err
 	}
+	if len(t.agent.Network) > 0 {
+		if err := a.sbx.AllowNetwork(t.name, t.agent.Network); err != nil {
+			return err
+		}
+	}
 	// Always run something, so that the sandbox is started here, where a stale
 	// Docker session is repaired.
 	script := t.agent.Install
