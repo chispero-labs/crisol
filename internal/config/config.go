@@ -23,6 +23,12 @@ import (
 //go:embed claude-acp.sh
 var claudeACPInstall string
 
+//go:embed lumo.sh
+var lumoInstall string
+
+//go:embed mistral.sh
+var mistralInstall string
+
 // Agent describes how to run one agent.
 type Agent struct {
 	// Sandbox is an sbx built-in agent name or kit reference.
@@ -34,6 +40,17 @@ type Agent struct {
 	// Install is a shell script run inside the sandbox before the agent
 	// starts. It must be quick when there is nothing to do.
 	Install string `toml:"install"`
+	// Network lists extra hosts the agent needs, such as api.example.com:443.
+	// Only this agent's sandboxes can reach them.
+	Network []string `toml:"network"`
+	// Login signs in interactively inside the sandbox.
+	Login []string `toml:"login"`
+	// Status exits with 0 inside the sandbox when the agent is signed in.
+	Status []string `toml:"status"`
+	// Secret is the sbx service whose login is kept on the host.
+	Secret string `toml:"-"`
+	// SecretCommand prints a host login that can be linked as Secret.
+	SecretCommand string `toml:"-"`
 	// Mounts are extra HOST:TARGET folders, read-only unless they end in :rw.
 	Mounts []string `toml:"mounts"`
 }
@@ -63,10 +80,46 @@ func builtin() map[string]Agent {
 			Sandbox: "claude",
 			ACP:     []string{"/home/agent/.local/share/claude-agent-acp/claude-agent-acp"},
 			Install: claudeACPInstall,
+			Login:   []string{"claude", "auth", "login"},
+			Secret:  "anthropic",
 		},
-		"copilot":  {Sandbox: "copilot", ACP: []string{"copilot", "--acp"}},
-		"kiro":     {Sandbox: "kiro", ACP: []string{"kiro-cli", "acp"}},
-		"opencode": {Sandbox: "opencode", ACP: []string{"opencode", "acp"}},
+		"copilot": {
+			Sandbox:       "copilot",
+			ACP:           []string{"copilot", "--acp"},
+			Secret:        "github",
+			SecretCommand: "gh auth token",
+		},
+		"kiro": {
+			Sandbox: "kiro",
+			ACP:     []string{"kiro-cli", "acp"},
+			Login:   []string{"kiro-cli", "login", "--use-device-flow"},
+			Status:  []string{"kiro-cli", "whoami"},
+		},
+		"opencode": {
+			Sandbox: "opencode",
+			ACP:     []string{"opencode", "acp"},
+			Login:   []string{"opencode", "auth", "login"},
+		},
+		"lumo": {
+			Sandbox: "shell",
+			Command: []string{"lumo"},
+			ACP:     []string{"lumo", "acp"},
+			Install: lumoInstall,
+			Network: []string{"lumo.protondownload.com:443", "lumo.proton.me:443", "account.proton.me:443"},
+			Login:   []string{"lumo", "login", "--no-browser"},
+			// whoami succeeds even when signed out.
+			Status: []string{"sh", "-c", "! lumo whoami | grep -q 'Not signed in'"},
+		},
+		// Vibe's default browser login waits on a local address that the host's
+		// browser cannot reach, so use its link-and-code login.
+		"mistral": {
+			Sandbox: "shell",
+			Command: []string{"env", "VIBE_CLI_OIDC_FLOW=device", "vibe"},
+			ACP:     []string{"env", "VIBE_CLI_OIDC_FLOW=device", "vibe-acp"},
+			Install: mistralInstall,
+			Network: []string{"**.mistral.ai:443"},
+			Login:   []string{"env", "VIBE_CLI_OIDC_FLOW=device", "vibe", "--setup"},
+		},
 	}
 }
 
@@ -107,9 +160,17 @@ func Load(dir string) (*Config, error) {
 		if len(u.ACP) > 0 {
 			a.ACP = u.ACP
 		}
+		if len(u.Login) > 0 {
+			// A custom login replaces the built-in one completely.
+			a.Login, a.Secret, a.SecretCommand = u.Login, "", ""
+		}
+		if len(u.Status) > 0 {
+			a.Status = u.Status
+		}
 		if u.Install != "" {
 			a.Install = u.Install
 		}
+		a.Network = append(a.Network, u.Network...)
 		a.Mounts = append(a.Mounts, u.Mounts...)
 		if a.Sandbox == "" {
 			a.Sandbox = "shell"
