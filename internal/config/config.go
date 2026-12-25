@@ -110,13 +110,15 @@ func builtin() map[string]Agent {
 			// whoami succeeds even when signed out.
 			Status: []string{"sh", "-c", "! lumo whoami | grep -q 'Not signed in'"},
 		},
+		// Vibe's default browser login waits on a local address that the host's
+		// browser cannot reach, so use its link-and-code login.
 		"mistral": {
 			Sandbox: "shell",
-			Command: []string{"vibe"},
-			ACP:     []string{"vibe-acp"},
+			Command: []string{"env", "VIBE_CLI_OIDC_FLOW=device", "vibe"},
+			ACP:     []string{"env", "VIBE_CLI_OIDC_FLOW=device", "vibe-acp"},
 			Install: mistralInstall,
 			Network: []string{"**.mistral.ai:443"},
-			Login:   []string{"vibe", "--setup"},
+			Login:   []string{"env", "VIBE_CLI_OIDC_FLOW=device", "vibe", "--setup"},
 		},
 	}
 }
