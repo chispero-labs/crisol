@@ -2,6 +2,7 @@
 package sandbox
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -42,13 +43,67 @@ func (SBX) output(args ...string) ([]byte, error) {
 	return out, err
 }
 
-func (SBX) quiet(args ...string) error {
-	cmd := exec.Command("sbx", append([]string{"--no-input"}, args...)...)
-	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("sbx %s: %w", args[0], err)
+// quiet runs sbx with its output on stderr. sbx refuses to share any folder
+// when its Docker session goes stale, typically after the computer sleeps, so
+// that failure refreshes the policy and tries once more.
+func (s SBX) quiet(args ...string) error {
+	denied, err := s.runQuiet(args)
+	if err == nil || !denied {
+		return err
 	}
-	return nil
+	fmt.Fprintln(os.Stderr, "crisol: sbx refused to share the folder; refreshing its Docker session")
+	if err := s.Refresh(); err != nil {
+		return fmt.Errorf("%w\ntry: sbx login", err)
+	}
+	if denied, err = s.runQuiet(args); denied {
+		return fmt.Errorf("%w\nsbx still refuses to share this folder; try: sbx login\n"+
+			"if an organization manages your Docker account, its policy may block the folder", err)
+	}
+	return err
+}
+
+func (SBX) runQuiet(args []string) (denied bool, err error) {
+	var out bytes.Buffer
+	cmd := exec.Command("sbx", append([]string{"--no-input"}, args...)...)
+	w := io.MultiWriter(os.Stderr, &out)
+	cmd.Stdout, cmd.Stderr = w, w
+	if err := cmd.Run(); err != nil {
+		return bytes.Contains(out.Bytes(), []byte("mount policy denied")), fmt.Errorf("sbx %s: %w", args[0], err)
+	}
+	return false, nil
+}
+
+// Refresh renews sbx's policy, which needs a working Docker session.
+func (s SBX) Refresh() error {
+	_, err := s.output("policy", "refresh")
+	return err
+}
+
+// HasSecret reports whether the host stores a service login that the sandbox
+// can use. An empty name checks only logins shared by all sandboxes.
+func (s SBX) HasSecret(service, name string) (bool, error) {
+	out, err := s.output("secret", "ls", "--json")
+	if err != nil {
+		return false, err
+	}
+	var list struct {
+		Secrets []struct{ Scope, Name string }
+	}
+	if err := json.Unmarshal(out, &list); err != nil {
+		return false, fmt.Errorf("unexpected output from sbx secret ls: %w", err)
+	}
+	for _, e := range list.Secrets {
+		if e.Name == service && (e.Scope == "global" || name != "" && e.Scope == name) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// LinkSecret lets one sandbox use a service with the login that a host
+// command prints. The value stays on the host.
+func (s SBX) LinkSecret(service, name, command string) error {
+	return s.quiet("secret", "set", service, "--sandbox", name, "--force", "--command", command)
 }
 
 // Version returns the output of sbx version.
@@ -102,6 +157,12 @@ func createArgs(spec Spec) []string {
 // Script runs a shell script inside the sandbox.
 func (s SBX) Script(name, script string) error {
 	return s.quiet("exec", name, "sh", "-c", script)
+}
+
+// Check runs argv inside the sandbox and reports whether it succeeded.
+func (s SBX) Check(name string, argv []string) bool {
+	_, err := s.output(append([]string{"exec", name}, argv...)...)
+	return err == nil
 }
 
 // Stop stops a sandbox and keeps its contents.

@@ -33,8 +33,22 @@ crisol ls
 crisol stop claude ~/code/app
 ```
 
-Built in: `claude`, `copilot`, `kiro`, `opencode`. Log in to each agent once per
-project, inside its sandbox. Logins last until the sandbox is removed.
+Built in: `claude`, `copilot`, `kiro`, `opencode`.
+
+## Sign in
+
+```sh
+crisol login claude
+```
+
+| Agent | Login | Where it is kept |
+|---|---|---|
+| Claude | once for all projects | on your computer; sandboxes only see a placeholder |
+| Copilot | once per project, using your `gh` login after asking you | on your computer; sandboxes only see a placeholder |
+| Kiro, OpenCode | once per project | in that project's sandbox, until it is removed |
+
+An agent can use a login without being able to read it. The Claude login is
+available to every sandbox, and Copilot's can do whatever your `gh` login allows.
 
 ## Editors (ACP)
 
@@ -54,7 +68,7 @@ it to `~/.jetbrains/acp.json`:
 ```
 
 Run `crisol setup claude <folder>` first, because the first start downloads an
-image, and `crisol claude <folder>` to log in. Without `--project`, crisol uses
+image, and `crisol login claude` to sign in. Without `--project`, crisol uses
 the folder the editor starts it in.
 
 ACP lets agents ask the editor to act on your computer, so crisol:
@@ -83,6 +97,7 @@ mounts = ["~/agent-shared:/shared"]
 sandbox = "shell"                # sbx agent name or kit
 install = "command -v my-agent || npm install -g my-agent"
 command = ["my-agent"]           # terminal
+login = ["my-agent", "login"]    # crisol login my-agent
 acp = ["my-agent", "acp"]        # editor
 ```
 
@@ -93,6 +108,12 @@ acp = ["my-agent", "acp"]        # editor
 - Agents can reach whatever your `sbx policy` allows, and send project contents
   there.
 - Agents may start with permission prompts off. The sandbox is the boundary.
+
+## Troubleshooting
+
+`mount policy denied` usually means that sbx lost its Docker session, for example
+after your computer slept. Crisol refreshes it and retries. If that fails, run
+`sbx login`.
 
 ## Release
 

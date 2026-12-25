@@ -34,6 +34,14 @@ type Agent struct {
 	// Install is a shell script run inside the sandbox before the agent
 	// starts. It must be quick when there is nothing to do.
 	Install string `toml:"install"`
+	// Login signs in interactively inside the sandbox.
+	Login []string `toml:"login"`
+	// Status exits with 0 inside the sandbox when the agent is signed in.
+	Status []string `toml:"status"`
+	// Secret is the sbx service whose login is kept on the host.
+	Secret string `toml:"-"`
+	// SecretCommand prints a host login that can be linked as Secret.
+	SecretCommand string `toml:"-"`
 	// Mounts are extra HOST:TARGET folders, read-only unless they end in :rw.
 	Mounts []string `toml:"mounts"`
 }
@@ -63,10 +71,26 @@ func builtin() map[string]Agent {
 			Sandbox: "claude",
 			ACP:     []string{"/home/agent/.local/share/claude-agent-acp/claude-agent-acp"},
 			Install: claudeACPInstall,
+			Login:   []string{"claude", "auth", "login"},
+			Secret:  "anthropic",
 		},
-		"copilot":  {Sandbox: "copilot", ACP: []string{"copilot", "--acp"}},
-		"kiro":     {Sandbox: "kiro", ACP: []string{"kiro-cli", "acp"}},
-		"opencode": {Sandbox: "opencode", ACP: []string{"opencode", "acp"}},
+		"copilot": {
+			Sandbox:       "copilot",
+			ACP:           []string{"copilot", "--acp"},
+			Secret:        "github",
+			SecretCommand: "gh auth token",
+		},
+		"kiro": {
+			Sandbox: "kiro",
+			ACP:     []string{"kiro-cli", "acp"},
+			Login:   []string{"kiro-cli", "login", "--use-device-flow"},
+			Status:  []string{"kiro-cli", "whoami"},
+		},
+		"opencode": {
+			Sandbox: "opencode",
+			ACP:     []string{"opencode", "acp"},
+			Login:   []string{"opencode", "auth", "login"},
+		},
 	}
 }
 
@@ -106,6 +130,13 @@ func Load(dir string) (*Config, error) {
 		}
 		if len(u.ACP) > 0 {
 			a.ACP = u.ACP
+		}
+		if len(u.Login) > 0 {
+			// A custom login replaces the built-in one completely.
+			a.Login, a.Secret, a.SecretCommand = u.Login, "", ""
+		}
+		if len(u.Status) > 0 {
+			a.Status = u.Status
 		}
 		if u.Install != "" {
 			a.Install = u.Install

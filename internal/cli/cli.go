@@ -27,6 +27,7 @@ const usage = `crisol runs AI coding agents in isolated sandboxes.
 
 Usage:
   crisol <agent> [folder] [-- agent args]   open an agent in its sandbox
+  crisol login <agent> [folder]             sign in to an agent
   crisol setup <agent> [folder]             create the sandbox ahead of time
   crisol acp <agent> [--project folder]     serve the agent to an editor over ACP
   crisol stop <agent> [folder]              stop a sandbox, keeping its contents
@@ -39,7 +40,7 @@ Usage:
 The folder defaults to the current one. Settings: ~/.config/crisol/config.toml
 `
 
-var commands = []string{"setup", "acp", "stop", "ls", "agents", "doctor", "update", "version", "help"}
+var commands = []string{"login", "setup", "acp", "stop", "ls", "agents", "doctor", "update", "version", "help"}
 
 type app struct {
 	sbx     sandbox.SBX
@@ -108,6 +109,12 @@ func run(args []string, version string) error {
 			return err
 		}
 		return a.prepare(t)
+	case "login":
+		t, err := a.target(rest)
+		if err != nil {
+			return err
+		}
+		return a.login(t)
 	case "stop":
 		t, err := a.target(rest)
 		if err != nil {
@@ -166,10 +173,13 @@ func (a *app) prepare(t *target) error {
 	if err != nil {
 		return err
 	}
-	if t.agent.Install != "" {
-		return a.sbx.Script(t.name, t.agent.Install)
+	// Always run something, so that the sandbox is started here, where a stale
+	// Docker session is repaired.
+	script := t.agent.Install
+	if script == "" {
+		script = "true"
 	}
-	return nil
+	return a.sbx.Script(t.name, script)
 }
 
 func (a *app) open(args []string) error {
@@ -300,7 +310,8 @@ func (a *app) doctor() error {
 	check("sbx installed "+v, "", err)
 	if err == nil {
 		_, err = a.sbx.List()
-		check("sbx signed in", "sbx login", err)
+		check("sbx running", "sbx diagnose", err)
+		check("sbx Docker session", "sbx login", a.sbx.Refresh())
 		check("sbx network policy", "sbx policy init balanced", a.sbx.CheckPolicy())
 	}
 	for _, n := range a.cfg.Names() {
@@ -308,6 +319,21 @@ func (a *app) doctor() error {
 			_, err := config.MountArg(m)
 			check(n+" mount "+m, "", err)
 		}
+	}
+	if !failed {
+		fmt.Println("\nLogins kept on this computer and shared by all projects:")
+		for _, n := range a.cfg.Names() {
+			if s := a.cfg.Agents[n].Secret; s != "" {
+				state := "no"
+				if ok, err := a.sbx.HasSecret(s, ""); err != nil {
+					return err
+				} else if ok {
+					state = "yes"
+				}
+				fmt.Printf("  %-10s %s\n", n, state)
+			}
+		}
+		fmt.Println("Other agents sign in once per project: crisol login <agent>")
 	}
 	if failed {
 		return errors.New("some checks failed")
