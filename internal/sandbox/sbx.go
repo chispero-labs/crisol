@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // Info describes an existing sandbox.
@@ -26,6 +27,9 @@ type Spec struct {
 	Name, Agent, Project, Memory string
 	CPUs                         int
 	Mounts                       []string
+	// OwnSkills leaves out the skills that sbx shares, whose read-only folder
+	// would hide the user's own.
+	OwnSkills bool
 }
 
 // SBX runs the sbx command. Progress goes to stderr, never stdout.
@@ -150,7 +154,11 @@ func (s SBX) Ensure(spec Spec) error {
 
 func createArgs(spec Spec) []string {
 	args := []string{"create", "--name", spec.Name, "--cpus", strconv.Itoa(spec.CPUs),
-		"--memory", spec.Memory, spec.Agent, spec.Project}
+		"--memory", spec.Memory}
+	if spec.OwnSkills {
+		args = append(args, "--skills=off")
+	}
+	args = append(args, spec.Agent, spec.Project)
 	return append(args, spec.Mounts...)
 }
 
@@ -169,6 +177,14 @@ func (s SBX) AllowNetwork(name string, hosts []string) error {
 func (s SBX) Check(name string, argv []string) bool {
 	_, err := s.output(append([]string{"exec", name}, argv...)...)
 	return err == nil
+}
+
+// Kill ends the process whose id is in a file inside the sandbox. It works
+// even if the editor kills crisol meanwhile.
+func (SBX) Kill(name, pidFile string) error {
+	cmd := exec.Command("sbx", "--no-input", "exec", name, "sh", "-c", `kill "$(cat "$0")"`, pidFile)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	return cmd.Run()
 }
 
 // Stop stops a sandbox and keeps its contents.
@@ -194,9 +210,14 @@ func terminal(args []string) *exec.Cmd {
 	return cmd
 }
 
-// Pipe starts argv in the sandbox with its stdin and stdout connected.
-func (SBX) Pipe(name, dir string, argv []string) (*exec.Cmd, io.WriteCloser, io.ReadCloser, error) {
-	cmd := exec.Command("sbx", append([]string{"--no-input", "exec", "-i", "-w", dir, name}, argv...)...)
+// Pipe starts argv in the sandbox with its stdin and stdout connected. env
+// holds extra NAME=value settings.
+func (SBX) Pipe(name, dir string, argv []string, env ...string) (*exec.Cmd, io.WriteCloser, io.ReadCloser, error) {
+	args := []string{"--no-input", "exec", "-i", "-w", dir}
+	for _, e := range env {
+		args = append(args, "-e", e)
+	}
+	cmd := exec.Command("sbx", append(append(args, name), argv...)...)
 	cmd.Stderr = os.Stderr
 	in, err := cmd.StdinPipe()
 	if err != nil {

@@ -51,7 +51,35 @@ crisol login claude
 An agent can use a login without being able to read it. The Claude login is
 available to every sandbox, and Copilot's can do whatever your `gh` login allows.
 
-## Editors (ACP)
+## Your editor's own Claude
+
+```sh
+crisol ide install      # shows the changes and asks first
+crisol ide              # what is set up
+crisol ide uninstall    # before you remove crisol
+```
+
+After you reopen the editor, starting Claude there runs it in the project's
+sandbox. Nothing replaces your real `claude`, and terminals outside the editor's
+agent sessions keep using it.
+
+| Editor | What it covers | How |
+|---|---|---|
+| IntelliJ IDEA with Air | Claude in the *Terminal* view | a `claude` wrapper that comes first on your `PATH`, in `~/.zshrc` or `~/.bash_profile` |
+| VS Code, Cursor | the Claude Code extension's panel | the extension's `claudeCode.claudeProcessWrapper` setting |
+
+Cursor's own agent and VS Code's Copilot are not covered.
+
+- The first start in a project is slow. Prepare it with `crisol setup claude <folder>`.
+- Claude asks for permission as usual, unless the editor chooses another mode.
+- IntelliJ still shows when Claude is working or needs you. The sandbox can only
+  report that; it cannot run commands through it. The `air-ide` command and the
+  IDE's plugin for Claude are left out.
+- Conversations started before the install stay on your computer. IntelliJ can
+  continue them without a sandbox after you confirm; VS Code and Cursor refuse.
+- If the sandbox cannot start you get an error, never Claude without a sandbox.
+
+## Other editors and agents (ACP)
 
 `crisol acp <agent>` serves a sandboxed agent over the
 [Agent Client Protocol](https://agentclientprotocol.com). For JetBrains IDEs, add
@@ -88,6 +116,9 @@ because the agent could edit them.
 ```toml
 cpus = 4
 memory = "8g"
+# Parts of ~/.claude that Claude's sandboxes can read. This is the default;
+# [] shares nothing. Folders apply to sandboxes created afterwards.
+share_claude = ["skills", "commands", "agents", "plugins", "settings"]
 
 [agents.claude]
 # HOST:TARGET, read-only unless it ends in :rw. Applied at creation.
@@ -103,8 +134,14 @@ login = ["my-agent", "login"]    # crisol login my-agent
 acp = ["my-agent", "acp"]        # editor
 ```
 
+`share_claude` is read-only and never includes conversations, history or login
+files. From `settings` it takes only the model, effort, language, output style,
+theme and enabled plugins, not hooks or environment variables.
+
 ## What is not protected
 
+- Agents can read the skills, commands, agents and plugins you share with
+  `share_claude`, so keep secrets out of them.
 - The project folder is writable. Review changes to Git hooks, build scripts and
   IDE settings before you run them on your computer.
 - Agents can reach whatever your `sbx policy` allows, and send project contents
