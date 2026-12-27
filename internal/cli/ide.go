@@ -177,7 +177,19 @@ func (a *app) ideRun(editor string, args []string, home string) error {
 	if editor == "vscode" {
 		return a.ideStream(t, l)
 	}
+	if !l.HasMode {
+		// Sandboxes skip permission prompts unless told otherwise.
+		l.Args = append([]string{"--permission-mode", "default"}, l.Args...)
+	}
+	if !isTerminal(os.Stdin) || !isTerminal(os.Stdout) {
+		return a.ideStream(t, l) // A script, such as: claude -p
+	}
 	return a.ideTerminal(t, l, home)
+}
+
+func isTerminal(f *os.File) bool {
+	st, err := f.Stat()
+	return err == nil && st.Mode()&os.ModeCharDevice != 0
 }
 
 // ideTerminal runs Claude's terminal UI and relays its status to the editor.
@@ -186,10 +198,6 @@ func (a *app) ideTerminal(t *target, l ide.Launch, home string) error {
 	// The shell records its process id and then becomes claude.
 	pidFile := "/tmp/crisol-pid-" + id
 	argv := []string{"sh", "-c", `echo $$ >"$0"; exec "$@"`, pidFile, "claude"}
-	if !l.HasMode {
-		// Sandboxes skip permission prompts unless told otherwise.
-		argv = append(argv, "--permission-mode", "default")
-	}
 	if l.Settings != "" {
 		file := "/tmp/crisol-events-" + id
 		stop, settings, err := a.relay(t, l.Settings, file, home)
