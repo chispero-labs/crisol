@@ -57,10 +57,17 @@ type Agent struct {
 
 // Config is the user's configuration merged over the built-in agents.
 type Config struct {
-	CPUs   int              `toml:"cpus"`
-	Memory string           `toml:"memory"`
-	Agents map[string]Agent `toml:"agents"`
+	CPUs   int    `toml:"cpus"`
+	Memory string `toml:"memory"`
+	// ShareClaude lists the parts of ~/.claude that Claude's sandboxes can read.
+	ShareClaude []string         `toml:"share_claude"`
+	Agents      map[string]Agent `toml:"agents"`
 }
+
+// Shareable are the parts of ~/.claude that may be shared. Conversations,
+// file history and pasted text are left out on purpose: they would let an
+// agent in one project read all the others.
+var Shareable = []string{"skills", "commands", "agents", "plugins", "settings"}
 
 // Dir is the folder that holds crisol's configuration.
 func Dir() (string, error) {
@@ -136,7 +143,7 @@ func Load(dir string) (*Config, error) {
 	if extra := meta.Undecoded(); len(extra) > 0 {
 		return nil, fmt.Errorf("%s: unknown setting %q", path, extra[0].String())
 	}
-	cfg := &Config{CPUs: 4, Memory: "8g", Agents: builtin()}
+	cfg := &Config{CPUs: 4, Memory: "8g", ShareClaude: Shareable, Agents: builtin()}
 	if user.CPUs < 0 {
 		return nil, fmt.Errorf("%s: cpus must be positive", path)
 	}
@@ -145,6 +152,14 @@ func Load(dir string) (*Config, error) {
 	}
 	if user.Memory != "" {
 		cfg.Memory = user.Memory
+	}
+	if meta.IsDefined("share_claude") {
+		for _, v := range user.ShareClaude {
+			if !slices.Contains(Shareable, v) {
+				return nil, fmt.Errorf("%s: share_claude cannot include %q; choose from %s", path, v, strings.Join(Shareable, ", "))
+			}
+		}
+		cfg.ShareClaude = user.ShareClaude
 	}
 	for name, u := range user.Agents {
 		if !agentName.MatchString(name) {

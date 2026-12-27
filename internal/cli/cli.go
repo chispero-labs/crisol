@@ -30,6 +30,7 @@ Usage:
   crisol login <agent> [folder]             sign in to an agent
   crisol setup <agent> [folder]             create the sandbox ahead of time
   crisol acp <agent> [--project folder]     serve the agent to an editor over ACP
+  crisol ide [install|uninstall] [editor]   run your editors' own Claude in sandboxes
   crisol stop <agent> [folder]              stop a sandbox, keeping its contents
   crisol ls                                 list crisol's sandboxes
   crisol agents                             list the available agents
@@ -40,7 +41,7 @@ Usage:
 The folder defaults to the current one. Settings: ~/.config/crisol/config.toml
 `
 
-var commands = []string{"login", "setup", "acp", "stop", "ls", "agents", "doctor", "update", "version", "help"}
+var commands = []string{"login", "setup", "acp", "ide", "stop", "ls", "agents", "doctor", "update", "version", "help"}
 
 type app struct {
 	sbx     sandbox.SBX
@@ -123,6 +124,8 @@ func run(args []string, version string) error {
 		return a.sbx.Stop(t.name)
 	case "acp":
 		return a.acp(rest)
+	case "ide":
+		return a.ide(rest)
 	default:
 		return a.open(args)
 	}
@@ -166,9 +169,18 @@ func (a *app) prepare(t *target) error {
 		}
 		mounts = append(mounts, arg)
 	}
+	var share string
+	if t.agent.Sandbox == "claude" {
+		shared, script, err := shareClaude(a.cfg.ShareClaude)
+		if err != nil {
+			return err
+		}
+		mounts, share = append(mounts, shared...), script
+	}
 	err := a.sbx.Ensure(sandbox.Spec{
 		Name: t.name, Agent: t.agent.Sandbox, Project: t.project,
 		CPUs: a.cfg.CPUs, Memory: a.cfg.Memory, Mounts: mounts,
+		OwnSkills: t.agent.Sandbox == "claude" && slices.Contains(a.cfg.ShareClaude, "skills"),
 	})
 	if err != nil {
 		return err
@@ -180,11 +192,10 @@ func (a *app) prepare(t *target) error {
 	}
 	// Always run something, so that the sandbox is started here, where a stale
 	// Docker session is repaired.
-	script := t.agent.Install
-	if script == "" {
-		script = "true"
+	if err := a.sbx.Script(t.name, share+"true"); err != nil || t.agent.Install == "" {
+		return err
 	}
-	return a.sbx.Script(t.name, script)
+	return a.sbx.Script(t.name, t.agent.Install)
 }
 
 func (a *app) open(args []string) error {
