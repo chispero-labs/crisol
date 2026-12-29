@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -194,12 +195,28 @@ func (a *app) prepare(t *target) error {
 			return err
 		}
 	}
+	a.linkSecrets(t)
 	// Always run something, so that the sandbox is started here, where a stale
 	// Docker session is repaired.
 	if err := a.sbx.Script(t.name, share+"true"); err != nil || t.agent.Install == "" {
 		return err
 	}
 	return a.sbx.Script(t.name, t.agent.Install)
+}
+
+// linkSecrets gives the sandbox the configured logins that it lacks. The agent
+// can work without them, so a failure is only reported.
+func (a *app) linkSecrets(t *target) {
+	secrets := a.cfg.SecretsFor(t.agent)
+	for _, service := range slices.Sorted(maps.Keys(secrets)) {
+		ok, err := a.sbx.HasSecret(service, t.name)
+		if err == nil && !ok {
+			err = a.sbx.LinkSecret(service, t.name, secrets[service])
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "crisol: continuing without the %s login: %v\n", service, err)
+		}
+	}
 }
 
 func (a *app) open(args []string) error {
@@ -361,6 +378,9 @@ func (a *app) doctor() error {
 				}
 				fmt.Printf("  %-10s %s\n", n, state)
 			}
+		}
+		for _, s := range slices.Sorted(maps.Keys(a.cfg.Secrets)) {
+			fmt.Printf("  %-10s added to each sandbox, from: %s\n", s, a.cfg.Secrets[s])
 		}
 		fmt.Println("\nOther agents sign in once per project: crisol login <agent>")
 		fmt.Println("Those logins are kept inside the sandbox, so sbx secret ls does not show them.")

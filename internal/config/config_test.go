@@ -45,6 +45,18 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+func TestSecretsFor(t *testing.T) {
+	c, err := Load(write(t, "[secrets]\ngithub = \"gh auth token\"\n[agents.kiro.secrets]\ngithub = \"\"\n[agents.claude.secrets]\nopenai = \"key\"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for agent, want := range map[string]int{"claude": 2, "kiro": 0, "lumo": 1} {
+		if got := c.SecretsFor(c.Agents[agent]); len(got) != want {
+			t.Errorf("%s: got %v, want %d", agent, got, want)
+		}
+	}
+}
+
 func TestMountArg(t *testing.T) {
 	d := t.TempDir()
 	for in, want := range map[string]string{
