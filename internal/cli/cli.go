@@ -388,7 +388,7 @@ func (a *app) doctor() error {
 		for _, s := range slices.Sorted(maps.Keys(a.cfg.Secrets)) {
 			fmt.Printf("  %-10s added to each sandbox, from: %s\n", s, a.cfg.Secrets[s])
 		}
-		fmt.Println("\nLumo and Mistral can also use an API key for all projects: crisol login <agent>")
+		fmt.Println("\nKiro, Lumo and Mistral can also use an API key for all projects: crisol login <agent>")
 		fmt.Println("Other logins are kept inside each project's sandbox, so sbx secret ls does not show them.")
 	}
 	if failed {

@@ -13,7 +13,7 @@ func TestAskScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, agent := range []string{"copilot", "lumo", "mistral"} {
+	for _, agent := range []string{"copilot", "kiro", "lumo", "mistral"} {
 		for in, want := range map[string]bool{"1\n": true, " 2 \n": false} {
 			if got, err := askScope(cfg.Agents[agent], strings.NewReader(in), io.Discard); err != nil || got != want {
 				t.Errorf("%s %q: got %v, %v", agent, in, got, err)

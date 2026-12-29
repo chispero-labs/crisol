@@ -134,6 +134,13 @@ func builtin() map[string]Agent {
 			ACP:     []string{"kiro-cli", "acp"},
 			Login:   []string{"kiro-cli", "login", "--use-device-flow"},
 			Status:  []string{"kiro-cli", "whoami"},
+			// Kiro tries its service in each region to find the key's account.
+			Network: []string{"**.kiro.dev:443"},
+			Key: &Key{
+				Env:   "KIRO_API_KEY",
+				Hosts: []string{"**.kiro.dev"},
+				Help:  "in your account at https://app.kiro.dev (needs a paid plan)",
+			},
 		},
 		"opencode": {
 			Sandbox: "opencode",
@@ -168,8 +175,9 @@ func builtin() map[string]Agent {
 			Network: []string{"**.mistral.ai:443"},
 			Login:   []string{"env", "VIBE_CLI_OIDC_FLOW=device", "vibe", "--setup"},
 			Key: &Key{
-				Env:   "MISTRAL_API_KEY",
-				Hosts: []string{"api.mistral.ai"},
+				Env: "MISTRAL_API_KEY",
+				// Models, settings that an organization manages, and the plan.
+				Hosts: []string{"api.mistral.ai", "chat.mistral.ai", "console.mistral.ai"},
 				Help:  "at https://console.mistral.ai/api-keys",
 			},
 		},
