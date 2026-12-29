@@ -38,7 +38,7 @@ Usage:
   crisol ls                                 list crisol's sandboxes
   crisol agents                             list the available agents
   crisol doctor                             check that everything is ready
-  crisol update                             update crisol
+  crisol update                             update crisol (same as brew upgrade)
   crisol version                            show the version
 
 The folder defaults to the current one. Settings: ~/.config/crisol/config.toml
