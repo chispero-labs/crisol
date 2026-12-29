@@ -21,6 +21,8 @@ brew trust chispero-labs/tap && brew install chispero-labs/tap/crisol
 crisol doctor
 ```
 
+To update, run `crisol update` or `brew update && brew upgrade crisol`; both do the same.
+
 From source: `go install ./cmd/crisol`
 
 ## Use
