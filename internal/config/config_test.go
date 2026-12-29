@@ -24,11 +24,19 @@ func TestLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.CPUs != 2 || c.Agents["claude"].Install == "" || len(c.Agents["claude"].Mounts) != 1 || c.Agents["mine"].Sandbox != "shell" {
+	if c.CPUs != 2 || len(c.Agents["claude"].Kits) != 1 || len(c.Agents["claude"].Mounts) != 1 || c.Agents["mine"].Sandbox != "shell" {
 		t.Errorf("bad merge: %+v", c)
 	}
 	if n := c.Agents["lumo"].Network; len(n) != 4 || n[3] != "x.example:443" {
 		t.Errorf("network must be added to the built-in hosts: %v", n)
+	}
+	c, err = Load(write(t, "[agents.claude]\nkits = [\"extra\"]\n"))
+	if k := c.Agents["claude"].Kits; err != nil || len(k) != 2 || k[1] != "extra" {
+		t.Errorf("kits must be added to the built-in ones: %v, %v", k, err)
+	}
+	c, err = Load(write(t, "[agents.claude]\nsandbox = \"other\"\n"))
+	if k := c.Agents["claude"].Kits; err != nil || len(k) != 0 {
+		t.Errorf("another sandbox must not get the built-in kits: %v, %v", k, err)
 	}
 	for _, bad := range []string{"cpu = 2", "[agents.\"Bad Name\"]\nsandbox=\"x\"", "cpus = -1", "["} {
 		if _, err := Load(write(t, bad)); err == nil {

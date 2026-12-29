@@ -32,6 +32,8 @@ Usage:
   crisol acp <agent> [--project folder]     serve the agent to an editor over ACP
   crisol ide [install|uninstall] [editor]   run your editors' own Claude in sandboxes
   crisol stop <agent> [folder]              stop a sandbox, keeping its contents
+  crisol rm <agent> [folder]                delete a sandbox, after asking
+  crisol rm --stopped                       delete all stopped sandboxes, after asking
   crisol ls                                 list crisol's sandboxes
   crisol agents                             list the available agents
   crisol doctor                             check that everything is ready
@@ -41,7 +43,7 @@ Usage:
 The folder defaults to the current one. Settings: ~/.config/crisol/config.toml
 `
 
-var commands = []string{"login", "setup", "acp", "ide", "stop", "ls", "agents", "doctor", "update", "version", "help"}
+var commands = []string{"login", "setup", "acp", "ide", "stop", "rm", "ls", "agents", "doctor", "update", "version", "help"}
 
 type app struct {
 	sbx     sandbox.SBX
@@ -122,6 +124,8 @@ func run(args []string, version string) error {
 			return err
 		}
 		return a.sbx.Stop(t.name)
+	case "rm":
+		return a.remove(rest, os.Stdin, os.Stdout)
 	case "acp":
 		return a.acp(rest)
 	case "ide":
@@ -179,7 +183,7 @@ func (a *app) prepare(t *target) error {
 	}
 	err := a.sbx.Ensure(sandbox.Spec{
 		Name: t.name, Agent: t.agent.Sandbox, Project: t.project,
-		CPUs: a.cfg.CPUs, Memory: a.cfg.Memory, Mounts: mounts,
+		CPUs: a.cfg.CPUs, Memory: a.cfg.Memory, Mounts: mounts, Kits: t.agent.Kits,
 		OwnSkills: t.agent.Sandbox == "claude" && slices.Contains(a.cfg.ShareClaude, "skills"),
 	})
 	if err != nil {
@@ -293,19 +297,28 @@ func (n *notifyEOF) Read(p []byte) (int, error) {
 	return c, err
 }
 
-func (a *app) list() error {
-	boxes, err := a.sbx.List()
-	if err != nil {
-		return err
-	}
-	w := tabwriter.NewWriter(os.Stdout, 0, 0, 3, ' ', 0)
+func (a *app) table(out io.Writer, boxes []sandbox.Info) {
+	w := tabwriter.NewWriter(out, 0, 0, 3, ' ', 0)
 	fmt.Fprintln(w, "AGENT\tSTATUS\tPROJECT\tSANDBOX")
 	for _, b := range boxes {
-		if strings.HasPrefix(b.Name, project.SandboxPrefix) {
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", b.Agent, b.Status, strings.Join(b.Workspaces, ", "), b.Name)
+		folder := ""
+		if len(b.Workspaces) > 0 {
+			folder = b.Workspaces[0]
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", a.agentOf(b, folder), b.Status, folder, b.Name)
+	}
+	w.Flush()
+}
+
+// agentOf names the agent as in the config. sbx only knows the kit, which is
+// "shell" for several agents.
+func (a *app) agentOf(b sandbox.Info, folder string) string {
+	for _, n := range a.cfg.Names() {
+		if project.SandboxName(n, folder) == b.Name {
+			return n
 		}
 	}
-	return w.Flush()
+	return b.Agent
 }
 
 func (a *app) doctor() error {
@@ -349,7 +362,8 @@ func (a *app) doctor() error {
 				fmt.Printf("  %-10s %s\n", n, state)
 			}
 		}
-		fmt.Println("Other agents sign in once per project: crisol login <agent>")
+		fmt.Println("\nOther agents sign in once per project: crisol login <agent>")
+		fmt.Println("Those logins are kept inside the sandbox, so sbx secret ls does not show them.")
 	}
 	if failed {
 		return errors.New("some checks failed")

@@ -26,7 +26,7 @@ type Info struct {
 type Spec struct {
 	Name, Agent, Project, Memory string
 	CPUs                         int
-	Mounts                       []string
+	Mounts, Kits                 []string
 	// OwnSkills leaves out the skills that sbx shares, whose read-only folder
 	// would hide the user's own.
 	OwnSkills bool
@@ -158,6 +158,9 @@ func createArgs(spec Spec) []string {
 	if spec.OwnSkills {
 		args = append(args, "--skills=off")
 	}
+	for _, k := range spec.Kits {
+		args = append(args, "--kit", k)
+	}
 	args = append(args, spec.Agent, spec.Project)
 	return append(args, spec.Mounts...)
 }
@@ -189,6 +192,11 @@ func (SBX) Kill(name, pidFile string) error {
 
 // Stop stops a sandbox and keeps its contents.
 func (s SBX) Stop(name string) error { return s.quiet("stop", name) }
+
+// Remove deletes sandboxes and their contents, even while in use.
+func (s SBX) Remove(names []string) error {
+	return s.quiet(append([]string{"rm", "--force"}, names...)...)
+}
 
 // Attach returns a command that opens the sandbox's own agent UI.
 func (SBX) Attach(name string, args []string) *exec.Cmd {

@@ -40,7 +40,8 @@ func (a *app) login(t *target) error {
 		return err
 	}
 	if ag.Secret == "" {
-		fmt.Println("This login is stored in this project's sandbox. Other projects need their own.")
+		fmt.Println("This login is kept inside this project's sandbox, so sbx secret ls does not show it.")
+		fmt.Println("Other projects need their own, and removing the sandbox removes it.")
 		return nil
 	}
 	ok, err := a.sbx.HasSecret(ag.Secret, t.name)
@@ -59,8 +60,8 @@ func (a *app) login(t *target) error {
 func (a *app) link(t *target, in io.Reader, out io.Writer) error {
 	fmt.Fprintf(out, `This lets the agent in %s use your %s login, taken from:
   %s
-It cannot read the login, but it can do anything the login allows, such as
-pushing to your repositories. Only this project's sandbox gets access.
+The agent cannot read the login. sbx adds it to requests to the %[2]s service
+only, and only from this project's sandbox.
 Continue? [y/N] `, t.project, t.agent.Secret, t.agent.SecretCommand)
 	answer, _ := bufio.NewReader(in).ReadString('\n')
 	if s := strings.ToLower(strings.TrimSpace(answer)); s != "y" && s != "yes" {

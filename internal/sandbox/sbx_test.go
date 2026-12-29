@@ -80,3 +80,11 @@ func TestHasSecret(t *testing.T) {
 		}
 	}
 }
+
+func TestCreateArgs(t *testing.T) {
+	got := strings.Join(createArgs(Spec{Name: "n", Agent: "claude", Project: "/p", Memory: "8g", CPUs: 4,
+		Mounts: []string{"/a:/a:ro"}, Kits: []string{"k1", "k2"}}), " ")
+	if want := "create --name n --cpus 4 --memory 8g --kit k1 --kit k2 claude /p /a:/a:ro"; got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
