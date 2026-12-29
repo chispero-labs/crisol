@@ -98,6 +98,11 @@ Mistral has two kinds of key. One from *Code > Vibe Code CLI* in its console use
 plan's Vibe allowance; one from *API keys* uses the API allowance, then pay-as-you-go.
 To use your plan in every project, add the first one, for example as `plan`.
 
+`crisol usage` shows the plan, quotas and spending of your Kiro, Mistral and
+OpenRouter keys, as far as the provider reports them. It asks from a small sandbox
+of its own, because only `sbx` can read the keys; the first time is slow. The other
+providers do not report usage to a normal key.
+
 Kiro and OpenCode prefer a sign-in made inside the sandbox over a key. Sign out
 there, or use `crisol rm`, to use the key.
 

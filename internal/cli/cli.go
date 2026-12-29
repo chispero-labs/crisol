@@ -30,6 +30,7 @@ Usage:
   crisol <agent> [folder] [-- agent args]   open an agent in its sandbox
   crisol login <agent> [folder]             sign in to an agent
   crisol key ls|add|rm [provider] [name]    manage API keys, several per provider
+  crisol usage [provider]                   show what your API keys have used
   crisol setup <agent> [folder]             create the sandbox ahead of time
   crisol acp <agent> [--project folder]     serve the agent to an editor over ACP
   crisol ide [install|uninstall] [editor]   run your editors' own Claude in sandboxes
@@ -45,7 +46,7 @@ Usage:
 The folder defaults to the current one. Settings: ~/.config/crisol/config.toml
 `
 
-var commands = []string{"login", "key", "setup", "acp", "ide", "stop", "rm", "ls", "agents", "doctor", "update", "version", "help"}
+var commands = []string{"login", "key", "usage", "setup", "acp", "ide", "stop", "rm", "ls", "agents", "doctor", "update", "version", "help"}
 
 type app struct {
 	sbx     sandbox.SBX
@@ -122,6 +123,8 @@ func run(args []string, version string) error {
 		return a.login(t)
 	case "key":
 		return a.key(rest)
+	case "usage":
+		return a.usage(rest, os.Stdout)
 	case "stop":
 		t, err := a.target(rest)
 		if err != nil {
