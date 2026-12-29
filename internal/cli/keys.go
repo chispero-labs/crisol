@@ -97,7 +97,7 @@ func (a *app) useKeys(t *target) error {
 			continue
 		}
 		p := config.Providers[name]
-		t.env = append(t.env, p.Env+"="+placeholder)
+		t.env = append(append(t.env, p.Env+"="+placeholder), p.Extra...)
 		for _, h := range p.Hosts {
 			if !slices.Contains(t.agent.Network, h+":443") {
 				t.agent.Network = append(t.agent.Network, h+":443")

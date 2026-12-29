@@ -17,22 +17,26 @@ type Provider struct {
 	Hosts []string
 	// Help tells the user where to get a key.
 	Help string
+	// Extra holds NAME=value settings that agents need to use the key.
+	Extra []string
 }
 
 // Providers are the services that crisol can keep several API keys for.
 var Providers = map[string]Provider{
-	"anthropic": {"ANTHROPIC_API_KEY", []string{"api.anthropic.com"}, "at https://platform.claude.com/settings/keys"},
-	"google":    {"GOOGLE_GENERATIVE_AI_API_KEY", []string{"generativelanguage.googleapis.com"}, "at https://aistudio.google.com/apikey"},
-	"groq":      {"GROQ_API_KEY", []string{"api.groq.com"}, "at https://console.groq.com/keys"},
+	"anthropic": {Env: "ANTHROPIC_API_KEY", Hosts: []string{"api.anthropic.com"}, Help: "at https://platform.claude.com/settings/keys"},
+	"google":    {Env: "GOOGLE_GENERATIVE_AI_API_KEY", Hosts: []string{"generativelanguage.googleapis.com"}, Help: "at https://aistudio.google.com/apikey"},
+	"groq":      {Env: "GROQ_API_KEY", Hosts: []string{"api.groq.com"}, Help: "at https://console.groq.com/keys"},
 	// Kiro tries its service in each region to find the key's account.
-	"kiro": {"KIRO_API_KEY", []string{"**.kiro.dev"}, "in your account at https://app.kiro.dev (needs a paid plan)"},
+	"kiro": {Env: "KIRO_API_KEY", Hosts: []string{"**.kiro.dev"}, Help: "in your account at https://app.kiro.dev (needs a paid plan)"},
 	// Lumo lists models on one host and chats on the other.
-	"lumo": {"LUMO_API_KEY", []string{"lumo.proton.me", "lumo-api.proton.me"}, "in Lumo on the web, under API > Manage keys, or with: lumo keys create crisol --days 365"},
+	"lumo": {Env: "LUMO_API_KEY", Hosts: []string{"lumo.proton.me", "lumo-api.proton.me"}, Help: "in Lumo on the web, under API > Manage keys, or with: lumo keys create crisol --days 365"},
 	// Models, settings that an organization manages, and the plan.
-	"mistral":    {"MISTRAL_API_KEY", []string{"api.mistral.ai", "chat.mistral.ai", "console.mistral.ai"}, "at https://console.mistral.ai/api-keys"},
-	"openai":     {"OPENAI_API_KEY", []string{"api.openai.com"}, "at https://platform.openai.com/api-keys"},
-	"openrouter": {"OPENROUTER_API_KEY", []string{"openrouter.ai"}, "at https://openrouter.ai/keys"},
-	"xai":        {"XAI_API_KEY", []string{"api.x.ai"}, "at https://console.x.ai"},
+	"mistral": {Env: "MISTRAL_API_KEY", Hosts: []string{"api.mistral.ai", "chat.mistral.ai", "console.mistral.ai"}, Help: "at https://console.mistral.ai: under Code > Vibe Code CLI for one that uses your plan's Vibe allowance, or under API keys for API usage",
+		// Once signed in, Vibe ignores keys from outside without this.
+		Extra: []string{"VIBE_AUTH_MECHANISM=api_key"}},
+	"openai":     {Env: "OPENAI_API_KEY", Hosts: []string{"api.openai.com"}, Help: "at https://platform.openai.com/api-keys"},
+	"openrouter": {Env: "OPENROUTER_API_KEY", Hosts: []string{"openrouter.ai"}, Help: "at https://openrouter.ai/keys"},
+	"xai":        {Env: "XAI_API_KEY", Hosts: []string{"api.x.ai"}, Help: "at https://console.x.ai"},
 }
 
 // ProviderNames lists the providers in order.

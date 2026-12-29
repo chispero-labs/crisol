@@ -64,8 +64,8 @@ func TestUseKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	for agent, want := range map[string]string{
-		"mistral":  "MISTRAL_API_KEY=pw",
-		"opencode": "GROQ_API_KEY=pg MISTRAL_API_KEY=pp OPENAI_API_KEY=po",
+		"mistral":  "MISTRAL_API_KEY=pw VIBE_AUTH_MECHANISM=api_key",
+		"opencode": "GROQ_API_KEY=pg MISTRAL_API_KEY=pp VIBE_AUTH_MECHANISM=api_key OPENAI_API_KEY=po",
 		"mine":     "GROQ_API_KEY=pg",
 		"claude":   "",
 	} {

@@ -94,6 +94,10 @@ The providers are `anthropic`, `google`, `groq`, `kiro`, `lumo`, `mistral`, `ope
 `openrouter` and `xai`. OpenCode gets a key for each of them that you have, except
 Kiro's and Lumo's. Your own agents get those named in their `providers`.
 
+Mistral has two kinds of key. One from *Code > Vibe Code CLI* in its console uses your
+plan's Vibe allowance; one from *API keys* uses the API allowance, then pay-as-you-go.
+To use your plan in every project, add the first one, for example as `plan`.
+
 Kiro and OpenCode prefer a sign-in made inside the sandbox over a key. Sign out
 there, or use `crisol rm`, to use the key.
 
