@@ -105,9 +105,10 @@ func (s SBX) HasSecret(service, name string) (bool, error) {
 }
 
 // LinkSecret lets one sandbox use a service with the login that a host
-// command prints. The value stays on the host.
+// command prints. The value stays on the host. The command runs whenever the
+// login is needed, because logins such as gh's expire after some hours.
 func (s SBX) LinkSecret(service, name, command string) error {
-	return s.quiet("secret", "set", service, "--sandbox", name, "--force", "--command", command)
+	return s.quiet("secret", "set", service, "--sandbox", name, "--force", "--refresh", "on-demand", "--command", command)
 }
 
 // Version returns the output of sbx version.

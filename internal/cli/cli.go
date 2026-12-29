@@ -196,6 +196,12 @@ func (a *app) prepare(t *target) error {
 		}
 	}
 	a.linkSecrets(t)
+	if a.cfg.ShareGit {
+		share += shareGit(t.project)
+	}
+	if ok, err := a.sbx.HasSecret("github", t.name); err == nil && ok {
+		share += githubOverHTTPS
+	}
 	// Always run something, so that the sandbox is started here, where a stale
 	// Docker session is repaired.
 	if err := a.sbx.Script(t.name, share+"true"); err != nil || t.agent.Install == "" {

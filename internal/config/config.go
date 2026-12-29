@@ -75,6 +75,9 @@ type Config struct {
 	Memory string `toml:"memory"`
 	// ShareClaude lists the parts of ~/.claude that Claude's sandboxes can read.
 	ShareClaude []string `toml:"share_claude"`
+	// ShareGit gives sandboxes the user's Git identity, preferences and global
+	// ignore file, but no credentials.
+	ShareGit bool `toml:"share_git"`
 	// Secrets maps sbx services, such as github, to host commands that print
 	// a login. Every agent's sandboxes can use them, without seeing them.
 	Secrets map[string]string `toml:"secrets"`
@@ -164,7 +167,10 @@ func Load(dir string) (*Config, error) {
 	if extra := meta.Undecoded(); len(extra) > 0 {
 		return nil, fmt.Errorf("%s: unknown setting %q", path, extra[0].String())
 	}
-	cfg := &Config{CPUs: 4, Memory: "8g", ShareClaude: Shareable, Agents: builtin(), Secrets: user.Secrets}
+	cfg := &Config{CPUs: 4, Memory: "8g", ShareClaude: Shareable, ShareGit: true, Agents: builtin(), Secrets: user.Secrets}
+	if meta.IsDefined("share_git") {
+		cfg.ShareGit = user.ShareGit
+	}
 	if user.CPUs < 0 {
 		return nil, fmt.Errorf("%s: cpus must be positive", path)
 	}
