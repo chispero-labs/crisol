@@ -62,11 +62,22 @@ type Agent struct {
 	Secret string `toml:"-"`
 	// SecretCommand prints a host login that can be linked as Secret.
 	SecretCommand string `toml:"-"`
+	// Key is an API key that can be kept on the host for all sandboxes.
+	Key *Key `toml:"-"`
 	// Secrets adds to the shared ones, or replaces them. An empty command
 	// leaves a shared one out.
 	Secrets map[string]string `toml:"secrets"`
 	// Mounts are extra HOST:TARGET folders, read-only unless they end in :rw.
 	Mounts []string `toml:"mounts"`
+}
+
+// Key describes an API key that sbx adds to an agent's requests. The agent only
+// sees a placeholder, in Env.
+type Key struct {
+	Env   string
+	Hosts []string
+	// Help tells the user where to get the key.
+	Help string
 }
 
 // Config is the user's configuration merged over the built-in agents.
@@ -136,8 +147,14 @@ func builtin() map[string]Agent {
 			Command: []string{"lumo"},
 			ACP:     []string{"lumo", "acp"},
 			Install: lumoInstall,
-			Network: []string{"lumo.protondownload.com:443", "lumo.proton.me:443", "account.proton.me:443"},
+			Network: []string{"lumo.protondownload.com:443", "lumo.proton.me:443", "lumo-api.proton.me:443", "account.proton.me:443"},
 			Login:   []string{"lumo", "login", "--no-browser"},
+			// Lumo lists models on one host and chats on the other.
+			Key: &Key{
+				Env:   "LUMO_API_KEY",
+				Hosts: []string{"lumo.proton.me", "lumo-api.proton.me"},
+				Help:  "in Lumo on the web, under API > Manage keys, or with: lumo keys create crisol --days 365",
+			},
 			// whoami succeeds even when signed out.
 			Status: []string{"sh", "-c", "! lumo whoami | grep -q 'Not signed in'"},
 		},
@@ -150,6 +167,11 @@ func builtin() map[string]Agent {
 			Install: mistralInstall,
 			Network: []string{"**.mistral.ai:443"},
 			Login:   []string{"env", "VIBE_CLI_OIDC_FLOW=device", "vibe", "--setup"},
+			Key: &Key{
+				Env:   "MISTRAL_API_KEY",
+				Hosts: []string{"api.mistral.ai"},
+				Help:  "at https://console.mistral.ai/api-keys",
+			},
 		},
 	}
 }
@@ -206,7 +228,7 @@ func Load(dir string) (*Config, error) {
 		}
 		if len(u.Login) > 0 {
 			// A custom login replaces the built-in one completely.
-			a.Login, a.Secret, a.SecretCommand = u.Login, "", ""
+			a.Login, a.Secret, a.SecretCommand, a.Key = u.Login, "", "", nil
 		}
 		if len(u.Status) > 0 {
 			a.Status = u.Status
