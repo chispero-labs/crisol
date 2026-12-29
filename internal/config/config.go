@@ -62,6 +62,9 @@ type Agent struct {
 	Secret string `toml:"-"`
 	// SecretCommand prints a host login that can be linked as Secret.
 	SecretCommand string `toml:"-"`
+	// Secrets adds to the shared ones, or replaces them. An empty command
+	// leaves a shared one out.
+	Secrets map[string]string `toml:"secrets"`
 	// Mounts are extra HOST:TARGET folders, read-only unless they end in :rw.
 	Mounts []string `toml:"mounts"`
 }
@@ -71,8 +74,14 @@ type Config struct {
 	CPUs   int    `toml:"cpus"`
 	Memory string `toml:"memory"`
 	// ShareClaude lists the parts of ~/.claude that Claude's sandboxes can read.
-	ShareClaude []string         `toml:"share_claude"`
-	Agents      map[string]Agent `toml:"agents"`
+	ShareClaude []string `toml:"share_claude"`
+	// ShareGit gives sandboxes the user's Git identity, preferences and global
+	// ignore file, but no credentials.
+	ShareGit bool `toml:"share_git"`
+	// Secrets maps sbx services, such as github, to host commands that print
+	// a login. Every agent's sandboxes can use them, without seeing them.
+	Secrets map[string]string `toml:"secrets"`
+	Agents  map[string]Agent  `toml:"agents"`
 }
 
 // Shareable are the parts of ~/.claude that may be shared. Conversations,
@@ -158,7 +167,10 @@ func Load(dir string) (*Config, error) {
 	if extra := meta.Undecoded(); len(extra) > 0 {
 		return nil, fmt.Errorf("%s: unknown setting %q", path, extra[0].String())
 	}
-	cfg := &Config{CPUs: 4, Memory: "8g", ShareClaude: Shareable, Agents: builtin()}
+	cfg := &Config{CPUs: 4, Memory: "8g", ShareClaude: Shareable, ShareGit: true, Agents: builtin(), Secrets: user.Secrets}
+	if meta.IsDefined("share_git") {
+		cfg.ShareGit = user.ShareGit
+	}
 	if user.CPUs < 0 {
 		return nil, fmt.Errorf("%s: cpus must be positive", path)
 	}
@@ -202,6 +214,7 @@ func Load(dir string) (*Config, error) {
 		if u.Install != "" {
 			a.Install = u.Install
 		}
+		a.Secrets = u.Secrets
 		a.Network = append(a.Network, u.Network...)
 		a.Mounts = append(a.Mounts, u.Mounts...)
 		if a.Sandbox == "" {
@@ -210,6 +223,15 @@ func Load(dir string) (*Config, error) {
 		cfg.Agents[name] = a
 	}
 	return cfg, nil
+}
+
+// SecretsFor returns the logins that an agent's sandboxes get.
+func (c *Config) SecretsFor(a Agent) map[string]string {
+	all := map[string]string{}
+	maps.Copy(all, c.Secrets)
+	maps.Copy(all, a.Secrets)
+	maps.DeleteFunc(all, func(_, command string) bool { return command == "" })
+	return all
 }
 
 // Names lists the configured agents in order.

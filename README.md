@@ -140,6 +140,18 @@ memory = "8g"
 # [] shares nothing. Folders apply to sandboxes created afterwards.
 share_claude = ["skills", "commands", "agents", "plugins", "settings"]
 
+# Your Git name, email, common preferences and global ignore file, refreshed at
+# every start. Never credentials, signing keys, hooks or aliases. On by default.
+share_git = true
+
+# Logins for every agent's sandboxes: an sbx service and a command, run on your
+# computer, that prints the token. Off by default.
+[secrets]
+github = "gh auth token"
+
+[agents.kiro.secrets]
+github = ""                      # not for this agent
+
 [agents.claude]
 # HOST:TARGET, read-only unless it ends in :rw. Applied at creation.
 mounts = ["~/agent-shared:/shared"]
@@ -158,6 +170,15 @@ acp = ["my-agent", "acp"]        # editor
 `share_claude` is read-only and never includes conversations, history or login
 files. From `settings` it takes only the model, effort, language, output style,
 theme and enabled plugins, not hooks or environment variables.
+
+Crisol links `secrets` when it opens a sandbox, including existing ones, unless
+that login is already there. The command runs again whenever the login is used, so
+expired tokens are replaced. The agent never sees the token but can act with it:
+`gh auth token` usually allows pushing to all your repositories. To limit that,
+use a command that prints a fine-grained token. With a `github` login, Git in the
+sandbox also uses it for `git@github.com:` addresses. Removing a line does not unlink
+sandboxes that have it; use `sbx secret rm github --sandbox <name>`.
+`sbx secret set --help` lists the services.
 
 ## What is not protected
 

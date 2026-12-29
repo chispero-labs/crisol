@@ -17,7 +17,7 @@ func write(t *testing.T, s string) string {
 
 func TestLoad(t *testing.T) {
 	c, err := Load(t.TempDir())
-	if err != nil || len(c.Agents) != 6 || c.CPUs != 4 {
+	if err != nil || len(c.Agents) != 6 || c.CPUs != 4 || !c.ShareGit {
 		t.Fatalf("defaults: %+v, %v", c, err)
 	}
 	c, err = Load(write(t, "cpus = 2\n[agents.claude]\nmounts = [\"/tmp:/shared\"]\n[agents.lumo]\nnetwork = [\"x.example:443\"]\n[agents.mine]\nacp = [\"mine\", \"acp\"]\n"))
@@ -38,9 +38,24 @@ func TestLoad(t *testing.T) {
 	if k := c.Agents["claude"].Kits; err != nil || len(k) != 0 {
 		t.Errorf("another sandbox must not get the built-in kits: %v, %v", k, err)
 	}
+	if c, err = Load(write(t, "share_git = false\n")); err != nil || c.ShareGit {
+		t.Errorf("share_git = false was ignored: %v", err)
+	}
 	for _, bad := range []string{"cpu = 2", "[agents.\"Bad Name\"]\nsandbox=\"x\"", "cpus = -1", "["} {
 		if _, err := Load(write(t, bad)); err == nil {
 			t.Errorf("%q: want error", bad)
+		}
+	}
+}
+
+func TestSecretsFor(t *testing.T) {
+	c, err := Load(write(t, "[secrets]\ngithub = \"gh auth token\"\n[agents.kiro.secrets]\ngithub = \"\"\n[agents.claude.secrets]\nopenai = \"key\"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for agent, want := range map[string]int{"claude": 2, "kiro": 0, "lumo": 1} {
+		if got := c.SecretsFor(c.Agents[agent]); len(got) != want {
+			t.Errorf("%s: got %v, want %d", agent, got, want)
 		}
 	}
 }
