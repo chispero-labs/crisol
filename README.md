@@ -8,7 +8,7 @@ A *crisol* is a crucible: it safely holds something very hot. Each agent and
 project folder gets its own [Docker Sandboxes](https://docs.docker.com/sandboxes/)
 microVM, which sees that folder and nothing else on your computer.
 
-> Early development. Not released yet.
+> Early development. See the [latest release](https://github.com/chispero-labs/crisol/releases/latest) for what has been tested.
 
 ## Install
 
@@ -17,7 +17,7 @@ Needs macOS 14+ on Apple silicon, or Linux with KVM.
 ```sh
 brew trust docker/tap && brew install docker/tap/sbx
 sbx login
-brew trust chispero-labs/tap && brew install chispero-labs/tap/crisol   # after the first release
+brew trust chispero-labs/tap && brew install chispero-labs/tap/crisol
 crisol doctor
 ```
 
@@ -156,10 +156,9 @@ after your computer slept. Crisol refreshes it and retries. If that fails, run
 
 ## Release
 
-1. Create the public repository `chispero-labs/homebrew-tap`.
-2. Add the secret `HOMEBREW_TAP_TOKEN` to this repository: a fine-grained token
-   with *Contents: write* on the tap only.
-3. Push a tag: `git tag v0.1.0 && git push origin v0.1.0`
+Push a tag, such as `git tag v0.2.0 && git push origin v0.2.0`. The workflow
+publishes the release and updates `chispero-labs/homebrew-tap`, using the secret
+`HOMEBREW_TAP_TOKEN`: a fine-grained token with *Contents: write* on the tap only.
 
 ## License
 
