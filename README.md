@@ -31,7 +31,11 @@ crisol opencode ~/code/app
 crisol claude . -- --continue # arguments after -- go to the agent
 crisol ls
 crisol stop claude ~/code/app
+crisol rm claude ~/code/app   # delete the sandbox; also: a name from crisol ls, or --stopped
 ```
+
+`crisol rm` asks first. It deletes what is kept only inside the sandbox, such as
+conversations and some logins, never your project folder.
 
 Built in: `claude`, `copilot`, `kiro`, `lumo` ([Lumo Code](https://proton.me/lumo/code)),
 `mistral` ([Mistral Vibe](https://mistral.ai/products/vibe)) and `opencode`.
@@ -51,6 +55,21 @@ crisol login claude
 An agent can use a login without being able to read it. The Claude login is
 available to every sandbox. Copilot's is sent only to Copilot's servers, not to
 GitHub itself, so it does not let the agent push to your repositories.
+
+### OpenCode with Mistral models
+
+Store a [Mistral API key](https://console.mistral.ai/api-keys) on your computer
+once. It asks for the key, and sandboxes only see a placeholder:
+
+```sh
+sbx secret set-custom --host api.mistral.ai --env MISTRAL_API_KEY
+crisol opencode     # then choose a Mistral model with /models
+```
+
+Only sandboxes created afterwards get it; use `crisol rm` to start an older one
+again. The key is for all new sandboxes, so Mistral Vibe uses it too, instead of
+its own sign-in. Add `--sandbox <name>` to limit it to one. To keep a key inside
+one project's sandbox instead, run `crisol login opencode` and choose Mistral.
 
 ## Your editor's own Claude
 
@@ -157,7 +176,7 @@ after your computer slept. Crisol refreshes it and retries. If that fails, run
 `sbx login`.
 
 `has no ACP adapter` means that crisol 0.1.0 created the sandbox. Remove it with
-`sbx rm` and the name from `crisol ls`, and crisol makes a new one. Your project
+`crisol rm claude <folder>`, and crisol makes a new one. Your project
 files stay, but Claude's conversations in that sandbox are deleted.
 
 ## Release

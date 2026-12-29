@@ -118,6 +118,8 @@ func builtin() map[string]Agent {
 		"opencode": {
 			Sandbox: "opencode",
 			ACP:     []string{"opencode", "acp"},
+			// Docker's kit allows OpenCode's other main providers, not Mistral.
+			Network: []string{"api.mistral.ai:443"},
 			Login:   []string{"opencode", "auth", "login"},
 		},
 		"lumo": {

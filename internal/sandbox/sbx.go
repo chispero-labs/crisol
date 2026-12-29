@@ -193,6 +193,11 @@ func (SBX) Kill(name, pidFile string) error {
 // Stop stops a sandbox and keeps its contents.
 func (s SBX) Stop(name string) error { return s.quiet("stop", name) }
 
+// Remove deletes sandboxes and their contents, even while in use.
+func (s SBX) Remove(names []string) error {
+	return s.quiet(append([]string{"rm", "--force"}, names...)...)
+}
+
 // Attach returns a command that opens the sandbox's own agent UI.
 func (SBX) Attach(name string, args []string) *exec.Cmd {
 	a := []string{"run", "--name", name}
