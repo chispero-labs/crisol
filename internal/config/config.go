@@ -20,19 +20,30 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
-//go:embed claude-acp.sh
-var claudeACPInstall string
-
 //go:embed lumo.sh
 var lumoInstall string
 
 //go:embed mistral.sh
 var mistralInstall string
 
+// claudeACPKit is Docker's kit with the ACP adapter for Claude, 0.120.1. The
+// digest keeps the content fixed, because tags can move.
+const claudeACPKit = "docker.io/sbx/claude-acp@sha256:8b321f7b1e82f5ecb2e589dd7aa1f771304859f1dcb18f2bd2a9699323170c48"
+
+// claudeACP also finds the adapter that crisol 0.1.0 installed itself, because
+// kits only apply to sandboxes created with them.
+const claudeACP = `a=claude-agent-acp
+command -v "$a" >/dev/null || a="$HOME/.local/share/claude-agent-acp/claude-agent-acp"
+command -v "$a" >/dev/null && exec "$a"
+echo "crisol: sandbox $SANDBOX_NAME was made by an older crisol and has no ACP adapter; recreate it (see Troubleshooting in the README)" >&2
+exit 1`
+
 // Agent describes how to run one agent.
 type Agent struct {
 	// Sandbox is an sbx built-in agent name or kit reference.
 	Sandbox string `toml:"sandbox"`
+	// Kits are mixin kits added when the sandbox is created.
+	Kits []string `toml:"kits"`
 	// Command starts the terminal UI. Empty uses the sandbox's own command.
 	Command []string `toml:"command"`
 	// ACP starts the agent as an ACP server on stdin/stdout.
@@ -85,15 +96,17 @@ func builtin() map[string]Agent {
 	return map[string]Agent{
 		"claude": {
 			Sandbox: "claude",
-			ACP:     []string{"/home/agent/.local/share/claude-agent-acp/claude-agent-acp"},
-			Install: claudeACPInstall,
+			Kits:    []string{claudeACPKit},
+			ACP:     []string{"sh", "-c", claudeACP},
 			Login:   []string{"claude", "auth", "login"},
 			Secret:  "anthropic",
 		},
 		"copilot": {
-			Sandbox:       "copilot",
-			ACP:           []string{"copilot", "--acp"},
-			Secret:        "github",
+			Sandbox: "copilot",
+			ACP:     []string{"copilot", "--acp"},
+			// Not "github": sbx sends that one to GitHub itself, for git and gh,
+			// and not to Copilot's servers.
+			Secret:        "copilot",
 			SecretCommand: "gh auth token",
 		},
 		"kiro": {
@@ -166,9 +179,11 @@ func Load(dir string) (*Config, error) {
 			return nil, fmt.Errorf("%s: invalid agent name %q (use up to 20 of a-z, 0-9 and -)", path, name)
 		}
 		a := cfg.Agents[name]
-		if u.Sandbox != "" {
-			a.Sandbox = u.Sandbox
+		if u.Sandbox != "" && u.Sandbox != a.Sandbox {
+			// The built-in kits may not fit another sandbox.
+			a.Sandbox, a.Kits = u.Sandbox, nil
 		}
+		a.Kits = append(a.Kits, u.Kits...)
 		if len(u.Command) > 0 {
 			a.Command = u.Command
 		}

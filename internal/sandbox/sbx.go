@@ -26,7 +26,7 @@ type Info struct {
 type Spec struct {
 	Name, Agent, Project, Memory string
 	CPUs                         int
-	Mounts                       []string
+	Mounts, Kits                 []string
 	// OwnSkills leaves out the skills that sbx shares, whose read-only folder
 	// would hide the user's own.
 	OwnSkills bool
@@ -157,6 +157,9 @@ func createArgs(spec Spec) []string {
 		"--memory", spec.Memory}
 	if spec.OwnSkills {
 		args = append(args, "--skills=off")
+	}
+	for _, k := range spec.Kits {
+		args = append(args, "--kit", k)
 	}
 	args = append(args, spec.Agent, spec.Project)
 	return append(args, spec.Mounts...)

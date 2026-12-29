@@ -46,10 +46,11 @@ crisol login claude
 |---|---|---|
 | Claude | once for all projects | on your computer; sandboxes only see a placeholder |
 | Copilot | once per project, using your `gh` login after asking you | on your computer; sandboxes only see a placeholder |
-| Kiro, Lumo, Mistral, OpenCode | once per project | in that project's sandbox, until it is removed |
+| Kiro, Lumo, Mistral, OpenCode | once per project | in that project's sandbox, until it is removed; `sbx secret ls` does not show it |
 
 An agent can use a login without being able to read it. The Claude login is
-available to every sandbox, and Copilot's can do whatever your `gh` login allows.
+available to every sandbox. Copilot's is sent only to Copilot's servers, not to
+GitHub itself, so it does not let the agent push to your repositories.
 
 ## Your editor's own Claude
 
@@ -126,7 +127,8 @@ mounts = ["~/agent-shared:/shared"]
 
 # Any other ACP agent
 [agents.my-agent]
-sandbox = "shell"                # sbx agent name or kit
+sandbox = "shell"                # sbx agent name or workload kit
+kits = ["docker.io/sbx/playwright:latest"]  # mixin kits, applied at creation
 install = "command -v my-agent || npm install -g my-agent"
 command = ["my-agent"]           # terminal
 network = ["api.my-agent.example:443"]  # extra hosts, for this agent only
@@ -153,6 +155,10 @@ theme and enabled plugins, not hooks or environment variables.
 `mount policy denied` usually means that sbx lost its Docker session, for example
 after your computer slept. Crisol refreshes it and retries. If that fails, run
 `sbx login`.
+
+`has no ACP adapter` means that crisol 0.1.0 created the sandbox. Remove it with
+`sbx rm` and the name from `crisol ls`, and crisol makes a new one. Your project
+files stay, but Claude's conversations in that sandbox are deleted.
 
 ## Release
 

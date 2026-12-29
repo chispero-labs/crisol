@@ -179,7 +179,7 @@ func (a *app) prepare(t *target) error {
 	}
 	err := a.sbx.Ensure(sandbox.Spec{
 		Name: t.name, Agent: t.agent.Sandbox, Project: t.project,
-		CPUs: a.cfg.CPUs, Memory: a.cfg.Memory, Mounts: mounts,
+		CPUs: a.cfg.CPUs, Memory: a.cfg.Memory, Mounts: mounts, Kits: t.agent.Kits,
 		OwnSkills: t.agent.Sandbox == "claude" && slices.Contains(a.cfg.ShareClaude, "skills"),
 	})
 	if err != nil {
@@ -349,7 +349,8 @@ func (a *app) doctor() error {
 				fmt.Printf("  %-10s %s\n", n, state)
 			}
 		}
-		fmt.Println("Other agents sign in once per project: crisol login <agent>")
+		fmt.Println("\nOther agents sign in once per project: crisol login <agent>")
+		fmt.Println("Those logins are kept inside the sandbox, so sbx secret ls does not show them.")
 	}
 	if failed {
 		return errors.New("some checks failed")
