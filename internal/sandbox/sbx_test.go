@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -89,9 +90,18 @@ func TestShare(t *testing.T) {
 	if want := "secret set copilot --force --refresh on-demand --command gh auth token\n"; calls() != want {
 		t.Errorf("got %q, want %q", calls(), want)
 	}
-	got := strings.Join((SBX{}).ShareKey("K", []string{"a", "b"}).Args, " ")
-	if want := "sbx secret set-custom --env K --host a --host b"; got != want {
-		t.Errorf("got %q, want %q", got, want)
+}
+
+func TestCommandArgs(t *testing.T) {
+	for want, cmd := range map[string]*exec.Cmd{
+		"sbx secret set-custom --placeholder p --host a --host b": SBX{}.StoreKey("p", []string{"a", "b"}),
+		"sbx run --name box -e K=v -- --continue":                 SBX{}.Attach("box", []string{"--continue"}, "K=v"),
+		"sbx run --name box":                                      SBX{}.Attach("box", nil),
+		"sbx exec -i -t -w /p -e K=v box vibe":                    SBX{}.Terminal("box", "/p", []string{"vibe"}, "K=v"),
+	} {
+		if got := strings.Join(cmd.Args, " "); got != want {
+			t.Errorf("got  %s\nwant %s", got, want)
+		}
 	}
 }
 

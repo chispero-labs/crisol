@@ -62,22 +62,17 @@ type Agent struct {
 	Secret string `toml:"-"`
 	// SecretCommand prints a host login that can be linked as Secret.
 	SecretCommand string `toml:"-"`
-	// Key is an API key that can be kept on the host for all sandboxes.
-	Key *Key `toml:"-"`
+	// Key is the provider whose API key can replace Login, for all projects.
+	Key string `toml:"-"`
+	// Uses lists the providers whose API keys the agent reads.
+	Uses []string `toml:"-"`
+	// Providers chooses keys for this agent, over the shared choices.
+	Providers map[string]string `toml:"providers"`
 	// Secrets adds to the shared ones, or replaces them. An empty command
 	// leaves a shared one out.
 	Secrets map[string]string `toml:"secrets"`
 	// Mounts are extra HOST:TARGET folders, read-only unless they end in :rw.
 	Mounts []string `toml:"mounts"`
-}
-
-// Key describes an API key that sbx adds to an agent's requests. The agent only
-// sees a placeholder, in Env.
-type Key struct {
-	Env   string
-	Hosts []string
-	// Help tells the user where to get the key.
-	Help string
 }
 
 // Config is the user's configuration merged over the built-in agents.
@@ -92,7 +87,9 @@ type Config struct {
 	// Secrets maps sbx services, such as github, to host commands that print
 	// a login. Every agent's sandboxes can use them, without seeing them.
 	Secrets map[string]string `toml:"secrets"`
-	Agents  map[string]Agent  `toml:"agents"`
+	// Providers chooses which stored API key agents use for each provider.
+	Providers map[string]string `toml:"providers"`
+	Agents    map[string]Agent  `toml:"agents"`
 }
 
 // Shareable are the parts of ~/.claude that may be shared. Conversations,
@@ -134,13 +131,9 @@ func builtin() map[string]Agent {
 			ACP:     []string{"kiro-cli", "acp"},
 			Login:   []string{"kiro-cli", "login", "--use-device-flow"},
 			Status:  []string{"kiro-cli", "whoami"},
-			// Kiro tries its service in each region to find the key's account.
 			Network: []string{"**.kiro.dev:443"},
-			Key: &Key{
-				Env:   "KIRO_API_KEY",
-				Hosts: []string{"**.kiro.dev"},
-				Help:  "in your account at https://app.kiro.dev (needs a paid plan)",
-			},
+			Key:     "kiro",
+			Uses:    []string{"kiro"},
 		},
 		"opencode": {
 			Sandbox: "opencode",
@@ -148,6 +141,7 @@ func builtin() map[string]Agent {
 			// Docker's kit allows OpenCode's other main providers, not Mistral.
 			Network: []string{"api.mistral.ai:443"},
 			Login:   []string{"opencode", "auth", "login"},
+			Uses:    []string{"anthropic", "google", "groq", "mistral", "openai", "openrouter", "xai"},
 		},
 		"lumo": {
 			Sandbox: "shell",
@@ -156,12 +150,8 @@ func builtin() map[string]Agent {
 			Install: lumoInstall,
 			Network: []string{"lumo.protondownload.com:443", "lumo.proton.me:443", "lumo-api.proton.me:443", "account.proton.me:443"},
 			Login:   []string{"lumo", "login", "--no-browser"},
-			// Lumo lists models on one host and chats on the other.
-			Key: &Key{
-				Env:   "LUMO_API_KEY",
-				Hosts: []string{"lumo.proton.me", "lumo-api.proton.me"},
-				Help:  "in Lumo on the web, under API > Manage keys, or with: lumo keys create crisol --days 365",
-			},
+			Key:     "lumo",
+			Uses:    []string{"lumo"},
 			// whoami succeeds even when signed out.
 			Status: []string{"sh", "-c", "! lumo whoami | grep -q 'Not signed in'"},
 		},
@@ -174,12 +164,8 @@ func builtin() map[string]Agent {
 			Install: mistralInstall,
 			Network: []string{"**.mistral.ai:443"},
 			Login:   []string{"env", "VIBE_CLI_OIDC_FLOW=device", "vibe", "--setup"},
-			Key: &Key{
-				Env: "MISTRAL_API_KEY",
-				// Models, settings that an organization manages, and the plan.
-				Hosts: []string{"api.mistral.ai", "chat.mistral.ai", "console.mistral.ai"},
-				Help:  "at https://console.mistral.ai/api-keys",
-			},
+			Key:     "mistral",
+			Uses:    []string{"mistral"},
 		},
 	}
 }
@@ -197,7 +183,10 @@ func Load(dir string) (*Config, error) {
 	if extra := meta.Undecoded(); len(extra) > 0 {
 		return nil, fmt.Errorf("%s: unknown setting %q", path, extra[0].String())
 	}
-	cfg := &Config{CPUs: 4, Memory: "8g", ShareClaude: Shareable, ShareGit: true, Agents: builtin(), Secrets: user.Secrets}
+	cfg := &Config{CPUs: 4, Memory: "8g", ShareClaude: Shareable, ShareGit: true, Agents: builtin(), Secrets: user.Secrets, Providers: user.Providers}
+	if err := checkChoices(user.Providers); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
 	if meta.IsDefined("share_git") {
 		cfg.ShareGit = user.ShareGit
 	}
@@ -222,6 +211,9 @@ func Load(dir string) (*Config, error) {
 		if !agentName.MatchString(name) {
 			return nil, fmt.Errorf("%s: invalid agent name %q (use up to 20 of a-z, 0-9 and -)", path, name)
 		}
+		if err := checkChoices(u.Providers); err != nil {
+			return nil, fmt.Errorf("%s: agent %s: %w", path, name, err)
+		}
 		a := cfg.Agents[name]
 		if u.Sandbox != "" && u.Sandbox != a.Sandbox {
 			// The built-in kits may not fit another sandbox.
@@ -236,7 +228,7 @@ func Load(dir string) (*Config, error) {
 		}
 		if len(u.Login) > 0 {
 			// A custom login replaces the built-in one completely.
-			a.Login, a.Secret, a.SecretCommand, a.Key = u.Login, "", "", nil
+			a.Login, a.Secret, a.SecretCommand, a.Key = u.Login, "", "", ""
 		}
 		if len(u.Status) > 0 {
 			a.Status = u.Status
@@ -245,6 +237,7 @@ func Load(dir string) (*Config, error) {
 			a.Install = u.Install
 		}
 		a.Secrets = u.Secrets
+		a.Providers = u.Providers
 		a.Network = append(a.Network, u.Network...)
 		a.Mounts = append(a.Mounts, u.Mounts...)
 		if a.Sandbox == "" {

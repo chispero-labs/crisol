@@ -28,13 +28,20 @@ func (a *app) login(t *target) error {
 			return nil
 		}
 	}
-	if ag.SecretCommand != "" || ag.Key != nil {
+	if ag.SecretCommand != "" || ag.Key != "" {
 		all, err := askScope(ag, os.Stdin, os.Stdout)
 		if err != nil {
 			return err
 		}
 		if all {
-			return a.share(ag)
+			if ag.Key != "" {
+				return a.addKey(ag.Key, defaultKey)
+			}
+			if err := a.sbx.ShareSecret(ag.Secret, ag.SecretCommand); err != nil {
+				return err
+			}
+			fmt.Println("Signed in for all projects.")
+			return nil
 		}
 	}
 	if err := a.prepare(t); err != nil {
@@ -80,11 +87,11 @@ Agents cannot read it. sbx adds it to requests to the %[1]s service only.
 	} else {
 		fmt.Fprintf(out, `How do you want to sign in?
 
-  1) all projects, with an API key kept on this computer. Every sandbox can use
-     it, whichever agent it runs, but only sees a placeholder.
+  1) all projects, with an API key kept on this computer. Agents that use this
+     provider can act with it, but only see a placeholder.
      Get a key %s
   2) this project only, with a login kept inside its sandbox
-`, ag.Key.Help)
+`, config.Providers[ag.Key].Help)
 	}
 	fmt.Fprint(out, "Choose 1 or 2, or press Enter to cancel: ")
 	answer, _ := bufio.NewReader(in).ReadString('\n')
@@ -95,21 +102,4 @@ Agents cannot read it. sbx adds it to requests to the %[1]s service only.
 		return false, nil
 	}
 	return false, errors.New("cancelled")
-}
-
-// share keeps a login on the host for all sandboxes.
-func (a *app) share(ag config.Agent) error {
-	if ag.SecretCommand != "" {
-		if err := a.sbx.ShareSecret(ag.Secret, ag.SecretCommand); err != nil {
-			return err
-		}
-		fmt.Println("Signed in for all projects.")
-		return nil
-	}
-	if err := a.sbx.ShareKey(ag.Key.Env, ag.Key.Hosts).Run(); err != nil {
-		return err
-	}
-	fmt.Println("The key is kept on this computer, for sandboxes created from now on.")
-	fmt.Println("To use it in an existing one, delete that sandbox with crisol rm and open it again.")
-	return nil
 }
