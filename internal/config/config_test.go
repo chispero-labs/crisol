@@ -39,7 +39,7 @@ func TestLoad(t *testing.T) {
 		t.Errorf("another sandbox must not get the built-in kits: %v, %v", k, err)
 	}
 	c, err = Load(write(t, "[agents.lumo]\nlogin = [\"other\"]\n"))
-	if err != nil || c.Agents["lumo"].Key != nil || c.Agents["mistral"].Key == nil {
+	if err != nil || c.Agents["lumo"].Key != "" || c.Agents["mistral"].Key == "" {
 		t.Errorf("a custom login must replace only that agent's built-in one: %v", err)
 	}
 	if c, err = Load(write(t, "share_git = false\n")); err != nil || c.ShareGit {
@@ -61,6 +61,7 @@ func TestLoad(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{"cpu = 2", "[agents.\"Bad Name\"]\nsandbox=\"x\"", "cpus = -1", "[",
+		"[providers]\nnope = \"x\"", "[providers]\nopenai = \"\"", "[agents.kiro.providers]\nkiro = \"Bad Name\"",
 		"[agents.claude]\nmode = \"yolo\"", "[agents.kiro]\nmode = \"auto\"", "[agents.claude]\nmode = \"auto\"\ncommand = [\"claude\"]"} {
 		if _, err := Load(write(t, bad)); err == nil {
 			t.Errorf("%q: want error", bad)

@@ -116,15 +116,20 @@ func (s SBX) ShareSecret(service, command string) error {
 	return s.quiet("secret", "set", service, "--force", "--refresh", "on-demand", "--command", command)
 }
 
-// ShareKey returns a command that asks for an API key and stores it on the host
-// for all sandboxes created afterwards. They see a placeholder in env, which
-// sbx replaces in requests to the hosts.
-func (SBX) ShareKey(env string, hosts []string) *exec.Cmd {
-	args := []string{"secret", "set-custom", "--env", env}
+// StoreKey returns a command that asks for an API key and stores it on the
+// host. sbx puts it in requests to the hosts that contain the placeholder, from
+// any sandbox. An existing key with that placeholder is replaced.
+func (SBX) StoreKey(placeholder string, hosts []string) *exec.Cmd {
+	args := []string{"secret", "set-custom", "--placeholder", placeholder}
 	for _, h := range hosts {
 		args = append(args, "--host", h)
 	}
 	return terminal(args)
+}
+
+// DeleteKey removes a key that StoreKey stored.
+func (s SBX) DeleteKey(placeholder string) error {
+	return s.quiet("secret", "rm", "--placeholder", placeholder, "--force")
 }
 
 // Version returns the output of sbx version.
@@ -215,9 +220,10 @@ func (s SBX) Remove(names []string) error {
 	return s.quiet(append([]string{"rm", "--force"}, names...)...)
 }
 
-// Attach returns a command that opens the sandbox's own agent UI.
-func (SBX) Attach(name string, args []string) *exec.Cmd {
-	a := []string{"run", "--name", name}
+// Attach returns a command that opens the sandbox's own agent UI. env holds
+// extra NAME=value settings.
+func (SBX) Attach(name string, args []string, env ...string) *exec.Cmd {
+	a := append([]string{"run", "--name", name}, envArgs(env)...)
 	if len(args) > 0 {
 		a = append(append(a, "--"), args...)
 	}
@@ -225,8 +231,17 @@ func (SBX) Attach(name string, args []string) *exec.Cmd {
 }
 
 // Terminal returns a command that runs argv interactively in the sandbox.
-func (SBX) Terminal(name, dir string, argv []string) *exec.Cmd {
-	return terminal(append([]string{"exec", "-i", "-t", "-w", dir, name}, argv...))
+// env holds extra NAME=value settings.
+func (SBX) Terminal(name, dir string, argv []string, env ...string) *exec.Cmd {
+	args := append([]string{"exec", "-i", "-t", "-w", dir}, envArgs(env)...)
+	return terminal(append(append(args, name), argv...))
+}
+
+func envArgs(env []string) (args []string) {
+	for _, e := range env {
+		args = append(args, "-e", e)
+	}
+	return args
 }
 
 func terminal(args []string) *exec.Cmd {
@@ -238,10 +253,7 @@ func terminal(args []string) *exec.Cmd {
 // Pipe starts argv in the sandbox with its stdin and stdout connected. env
 // holds extra NAME=value settings.
 func (SBX) Pipe(name, dir string, argv []string, env ...string) (*exec.Cmd, io.WriteCloser, io.ReadCloser, error) {
-	args := []string{"--no-input", "exec", "-i", "-w", dir}
-	for _, e := range env {
-		args = append(args, "-e", e)
-	}
+	args := append([]string{"--no-input", "exec", "-i", "-w", dir}, envArgs(env)...)
 	cmd := exec.Command("sbx", append(append(args, name), argv...)...)
 	cmd.Stderr = os.Stderr
 	in, err := cmd.StdinPipe()

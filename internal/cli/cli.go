@@ -29,6 +29,7 @@ const usage = `crisol runs AI coding agents in isolated sandboxes.
 Usage:
   crisol <agent> [folder] [-- agent args]   open an agent in its sandbox
   crisol login <agent> [folder]             sign in to an agent
+  crisol key ls|add|rm [provider] [name]    manage API keys, several per provider
   crisol setup <agent> [folder]             create the sandbox ahead of time
   crisol acp <agent> [--project folder]     serve the agent to an editor over ACP
   crisol ide [install|uninstall] [editor]   run your editors' own Claude in sandboxes
@@ -44,7 +45,7 @@ Usage:
 The folder defaults to the current one. Settings: ~/.config/crisol/config.toml
 `
 
-var commands = []string{"login", "setup", "acp", "ide", "stop", "rm", "ls", "agents", "doctor", "update", "version", "help"}
+var commands = []string{"login", "key", "setup", "acp", "ide", "stop", "rm", "ls", "agents", "doctor", "update", "version", "help"}
 
 type app struct {
 	sbx     sandbox.SBX
@@ -119,6 +120,8 @@ func run(args []string, version string) error {
 			return err
 		}
 		return a.login(t)
+	case "key":
+		return a.key(rest)
 	case "stop":
 		t, err := a.target(rest)
 		if err != nil {
@@ -140,6 +143,7 @@ type target struct {
 	agent   config.Agent
 	project string
 	name    string
+	env     []string // NAME=value settings for the agent
 }
 
 func (a *app) target(args []string) (*target, error) {
@@ -161,7 +165,7 @@ func (a *app) target(args []string) (*target, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &target{agent, path, project.SandboxName(args[0], path)}, nil
+	return &target{agent: agent, project: path, name: project.SandboxName(args[0], path)}, nil
 }
 
 // prepare creates the sandbox if needed and runs the agent's install script.
@@ -234,14 +238,17 @@ func (a *app) open(args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := a.useKeys(t); err != nil {
+		return err
+	}
 	if err := a.prepare(t); err != nil {
 		return err
 	}
 	var cmd *exec.Cmd
 	if command := terminalCommand(t.agent); len(command) > 0 {
-		cmd = a.sbx.Terminal(t.name, t.project, append(slices.Clone(command), extra...))
+		cmd = a.sbx.Terminal(t.name, t.project, append(slices.Clone(command), extra...), t.env...)
 	} else {
-		cmd = a.sbx.Attach(t.name, extra)
+		cmd = a.sbx.Attach(t.name, extra, t.env...)
 	}
 	// Ctrl-C belongs to the agent.
 	signal.Ignore(os.Interrupt)
@@ -267,10 +274,13 @@ func (a *app) acp(args []string) error {
 	if len(t.agent.ACP) == 0 {
 		return fmt.Errorf("agent %q has no acp command configured", args[0])
 	}
+	if err := a.useKeys(t); err != nil {
+		return err
+	}
 	if err := a.prepare(t); err != nil {
 		return err
 	}
-	cmd, in, out, err := a.sbx.Pipe(t.name, t.project, t.agent.ACP)
+	cmd, in, out, err := a.sbx.Pipe(t.name, t.project, t.agent.ACP, t.env...)
 	if err != nil {
 		return err
 	}
@@ -388,7 +398,11 @@ func (a *app) doctor() error {
 		for _, s := range slices.Sorted(maps.Keys(a.cfg.Secrets)) {
 			fmt.Printf("  %-10s added to each sandbox, from: %s\n", s, a.cfg.Secrets[s])
 		}
-		fmt.Println("\nKiro, Lumo and Mistral can also use an API key for all projects: crisol login <agent>")
+		fmt.Println("\nAPI keys kept on this computer:")
+		if err := a.listKeys(); err != nil {
+			return err
+		}
+		fmt.Println()
 		fmt.Println("Other logins are kept inside each project's sandbox, so sbx secret ls does not show them.")
 	}
 	if failed {

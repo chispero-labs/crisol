@@ -57,27 +57,49 @@ crisol login claude
 
 `crisol login` asks which one you want where there is a choice. An agent can use a
 login kept on your computer without being able to read it. A login for all
-projects, like Claude's, is available to every sandbox, whichever agent it runs.
-Copilot's is sent only to Copilot's servers, not to GitHub itself, so it does not
-let the agent push to your repositories.
+projects from Claude or Copilot is available to every sandbox, whichever agent it
+runs. Copilot's is sent only to Copilot's servers, not to GitHub itself, so it does
+not let the agent push to your repositories. An API key is given only to agents that
+use its provider.
 
-An API key only reaches sandboxes created after you store it; use `crisol rm` to
-start an older one again. Kiro ignores the key in a sandbox where you signed in
-before, and its keys need a paid plan. Lumo keys need a plan with the Lumo API and
-last up to a year, and sessions that use one are not saved to your Proton account.
+Kiro keys need a paid plan. Lumo keys need a plan with the Lumo API and last up to
+a year, and sessions that use one are not saved to your Proton account.
 
-### OpenCode with Mistral models
+### Several API keys
 
-OpenCode can use the [Mistral API key](https://console.mistral.ai/api-keys) that
-`crisol login mistral` stores for all projects:
+Keep as many keys per provider as you like, and choose one for each agent:
 
 ```sh
-crisol login mistral # choose "all projects"
-crisol opencode      # then choose a Mistral model with /models
+crisol key add mistral work       # asks for the key
+crisol key add mistral personal
+crisol key ls
+crisol key rm mistral personal
 ```
 
-To keep a key inside one project's sandbox instead, run `crisol login opencode`
-and choose Mistral.
+```toml
+# ~/.config/crisol/config.toml
+[providers]
+mistral = "work"                  # for every agent that uses Mistral
+
+[agents.opencode.providers]
+mistral = "personal"              # only for OpenCode
+openai = "subscription"           # no key: the agent's own sign-in
+```
+
+A change applies the next time you open the agent. Without a choice, crisol uses the
+key named `default`, which is what `crisol login` and `crisol key add mistral`
+store, or your only key. With several and no choice it asks you to choose.
+
+The providers are `anthropic`, `google`, `groq`, `kiro`, `lumo`, `mistral`, `openai`,
+`openrouter` and `xai`. OpenCode gets a key for each of them that you have, except
+Kiro's and Lumo's. Your own agents get those named in their `providers`.
+
+Mistral has two kinds of key. One from *Code > Vibe Code CLI* in its console uses your
+plan's Vibe allowance; one from *API keys* uses the API allowance, then pay-as-you-go.
+To use your plan in every project, add the first one, for example as `plan`.
+
+Kiro and OpenCode prefer a sign-in made inside the sandbox over a key. Sign out
+there, or use `crisol rm`, to use the key.
 
 ## Your editor's own Claude
 
