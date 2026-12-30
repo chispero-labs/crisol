@@ -174,12 +174,15 @@ func (a *app) ideRun(editor string, args []string, home string) error {
 	if err := a.prepare(t); err != nil {
 		return err
 	}
+	mode := t.agent.PermissionMode()
+	if mode == "" && editor != "vscode" {
+		mode = "default" // Sandboxes skip permission prompts unless told otherwise.
+	}
+	if mode != "" && !l.HasMode {
+		l.Args = append([]string{"--permission-mode", mode}, l.Args...)
+	}
 	if editor == "vscode" {
 		return a.ideStream(t, l)
-	}
-	if !l.HasMode {
-		// Sandboxes skip permission prompts unless told otherwise.
-		l.Args = append([]string{"--permission-mode", "default"}, l.Args...)
 	}
 	if !isTerminal(os.Stdin) || !isTerminal(os.Stdout) {
 		return a.ideStream(t, l) // A script, such as: claude -p

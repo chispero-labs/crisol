@@ -187,7 +187,7 @@ func (a *app) prepare(t *target) error {
 		if err != nil {
 			return err
 		}
-		mounts, share = append(mounts, shared...), script
+		mounts, share = append(mounts, shared...), script+modeScript(t.agent.PermissionMode())
 	}
 	err := a.sbx.Ensure(sandbox.Spec{
 		Name: t.name, Agent: t.agent.Sandbox, Project: t.project,
@@ -248,8 +248,8 @@ func (a *app) open(args []string) error {
 		return err
 	}
 	var cmd *exec.Cmd
-	if len(t.agent.Command) > 0 {
-		cmd = a.sbx.Terminal(t.name, t.project, append(slices.Clone(t.agent.Command), extra...), t.env...)
+	if command := terminalCommand(t.agent); len(command) > 0 {
+		cmd = a.sbx.Terminal(t.name, t.project, append(slices.Clone(command), extra...), t.env...)
 	} else {
 		cmd = a.sbx.Attach(t.name, extra, t.env...)
 	}
