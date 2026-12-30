@@ -45,8 +45,24 @@ func TestLoad(t *testing.T) {
 	if c, err = Load(write(t, "share_git = false\n")); err != nil || c.ShareGit {
 		t.Errorf("share_git = false was ignored: %v", err)
 	}
+	c, err = Load(write(t, "[agents.claude]\nmode = \"ask\"\n"))
+	if err != nil || c.Agents["claude"].PermissionMode() != "default" {
+		t.Errorf("mode: %+v, %v", c, err)
+	}
+	for conf, want := range map[string]string{
+		"": "auto",
+		"[agents.claude]\nmounts = [\"/tmp:/x\"]": "auto",
+		"[agents.claude]\nmode = \"skip\"":        "bypassPermissions",
+		"[agents.claude]\ncommand = [\"claude\"]": "",
+		"[agents.claude]\nsandbox = \"shell\"":    "",
+	} {
+		if c, err = Load(write(t, conf)); err != nil || c.Agents["claude"].PermissionMode() != want {
+			t.Errorf("%q: mode %q, want %q, %v", conf, c.Agents["claude"].PermissionMode(), want, err)
+		}
+	}
 	for _, bad := range []string{"cpu = 2", "[agents.\"Bad Name\"]\nsandbox=\"x\"", "cpus = -1", "[",
-		"[providers]\nnope = \"x\"", "[providers]\nopenai = \"\"", "[agents.kiro.providers]\nkiro = \"Bad Name\""} {
+		"[providers]\nnope = \"x\"", "[providers]\nopenai = \"\"", "[agents.kiro.providers]\nkiro = \"Bad Name\"",
+		"[agents.claude]\nmode = \"yolo\"", "[agents.kiro]\nmode = \"auto\"", "[agents.claude]\nmode = \"auto\"\ncommand = [\"claude\"]"} {
 		if _, err := Load(write(t, bad)); err == nil {
 			t.Errorf("%q: want error", bad)
 		}
