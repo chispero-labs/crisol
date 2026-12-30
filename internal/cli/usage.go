@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -245,26 +246,112 @@ func (s usageSource) readUsage(out string) ([]quota, error) {
 	return s.parse(good)
 }
 
-// usage shows what each stored key has used. Only sbx can read the keys, so the
-// questions are asked from a sandbox of their own, where no agent runs.
+// claudeUsage is Claude Code's own report. It does not use the model.
+const claudeUsage = "claude -p /usage --output-format json --no-session-persistence </dev/null"
+
+// A quota line is such as: Current week (all models): 8% used · day 5 of 7 · resets Jan 2, 6am
+var claudeQuota = regexp.MustCompile(`(?m)^(?:Current )?([^:\n]+): (\d+(?:\.\d+)?% used[^\n]*)$`)
+
+func parseClaude(out string) ([]quota, error) {
+	var reply struct {
+		Failed bool   `json:"is_error"`
+		Result string `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(out), &reply); err != nil {
+		return nil, fmt.Errorf("unexpected output from Claude: %w", err)
+	}
+	if reply.Failed {
+		first, _, _ := strings.Cut(reply.Result, "\n")
+		return nil, errors.New(first)
+	}
+	var quotas []quota
+	for _, m := range claudeQuota.FindAllStringSubmatch(reply.Result, -1) {
+		q := quota{name: m[1]}
+		var used []string
+		for _, part := range strings.Split(m[2], " · ") {
+			if strings.HasPrefix(part, "resets ") {
+				q.resets = part
+			} else {
+				used = append(used, part)
+			}
+		}
+		q.used = strings.Join(used, ", ")
+		quotas = append(quotas, q)
+	}
+	return quotas, nil
+}
+
+// usage shows what the Claude login and each stored key have used. Only sbx can
+// read them, so the questions are asked from sandboxes of their own, where no
+// agent works.
 func (a *app) usage(args []string, out io.Writer) error {
 	if len(args) > 1 {
-		return errors.New("usage: crisol usage [provider]")
+		return errors.New("usage: crisol usage [claude|provider]")
 	}
 	store, err := a.loadKeys()
 	if err != nil {
 		return err
 	}
 	providers := slices.Sorted(maps.Keys(store))
-	if len(args) == 1 {
-		if len(store[args[0]]) == 0 {
-			return fmt.Errorf("there is no %s key; see crisol key ls", args[0])
+	claude := len(args) == 0 || args[0] == "claude"
+	if claude {
+		if claude, err = a.sbx.HasSecret("anthropic", ""); err != nil {
+			return err
 		}
-		providers = args
 	}
-	if len(providers) == 0 {
-		return a.listKeys()
+	if len(args) == 1 {
+		switch {
+		case args[0] != "claude" && len(store[args[0]]) == 0:
+			return fmt.Errorf("there is no %s key; see crisol key ls", args[0])
+		case args[0] != "claude":
+			providers = args
+		case !claude:
+			return errors.New("you are not signed in to Claude; run crisol login claude")
+		default:
+			providers = nil
+		}
 	}
+	if !claude && len(providers) == 0 {
+		fmt.Fprintln(out, "Nothing to show. Sign in with crisol login claude, or add an API key with crisol key add <provider> [name]")
+		return nil
+	}
+	w := tabwriter.NewWriter(out, 0, 0, 3, ' ', 0)
+	defer w.Flush()
+	if claude {
+		quotas, err := a.claudeQuotas()
+		show(w, "claude", quotas, err)
+	}
+	return a.keyUsage(w, store, providers)
+}
+
+func show(w io.Writer, label string, quotas []quota, err error) {
+	if err != nil {
+		fmt.Fprintf(w, "%s\tnot available: %v\n", label, err)
+		return
+	}
+	if len(quotas) == 0 {
+		fmt.Fprintf(w, "%s\tnothing reported\n", label)
+	}
+	for _, q := range quotas {
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", label, q.name, q.used, q.resets)
+		label = ""
+	}
+}
+
+func (a *app) claudeQuotas() ([]quota, error) {
+	box, err := a.usageBox("claude", "2g", nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = a.sbx.Stop(box) }()
+	out, err := a.sbx.Output(box, claudeUsage)
+	if err != nil && !json.Valid([]byte(out)) {
+		return nil, err
+	}
+	return parseClaude(out)
+}
+
+func (a *app) keyUsage(w io.Writer, store keyStore, providers []string) error {
 	var hosts []string
 	for _, p := range providers {
 		if _, ok := usageSources[p]; ok {
@@ -275,13 +362,12 @@ func (a *app) usage(args []string, out io.Writer) error {
 	}
 	box := ""
 	if len(hosts) > 0 {
-		if box, err = a.usageBox(hosts); err != nil {
+		var err error
+		if box, err = a.usageBox("shell", "1g", hosts); err != nil {
 			return err
 		}
 		defer func() { _ = a.sbx.Stop(box) }()
 	}
-	w := tabwriter.NewWriter(out, 0, 0, 3, ' ', 0)
-	defer w.Flush()
 	for _, p := range providers {
 		for _, name := range slices.Sorted(maps.Keys(store[p])) {
 			label := p + "/" + name
@@ -295,24 +381,14 @@ func (a *app) usage(args []string, out io.Writer) error {
 			if err == nil {
 				quotas, err = source.readUsage(text)
 			}
-			if err != nil {
-				fmt.Fprintf(w, "%s\tnot available: %v\n", label, err)
-				continue
-			}
-			if len(quotas) == 0 {
-				fmt.Fprintf(w, "%s\tnothing reported\n", label)
-			}
-			for _, q := range quotas {
-				fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", label, q.name, q.used, q.resets)
-				label = ""
-			}
+			show(w, label, quotas, err)
 		}
 	}
 	return nil
 }
 
-// usageBox prepares the sandbox that asks for usage. It shares an empty folder.
-func (a *app) usageBox(hosts []string) (string, error) {
+// usageBox prepares a sandbox that asks for usage. It shares an empty folder.
+func (a *app) usageBox(kind, memory string, hosts []string) (string, error) {
 	cache, err := os.UserCacheDir()
 	if err != nil {
 		return "", err
@@ -324,12 +400,14 @@ func (a *app) usageBox(hosts []string) (string, error) {
 	if dir, err = project.Resolve(dir, a.confDir); err != nil {
 		return "", err
 	}
-	name := project.SandboxName("usage", dir)
-	if err := a.sbx.Ensure(sandbox.Spec{Name: name, Agent: "shell", Project: dir, CPUs: 1, Memory: "1g"}); err != nil {
+	name := project.SandboxName("usage-"+kind, dir)
+	if err := a.sbx.Ensure(sandbox.Spec{Name: name, Agent: kind, Project: dir, CPUs: 1, Memory: memory}); err != nil {
 		return "", err
 	}
-	if err := a.sbx.AllowNetwork(name, hosts); err != nil {
-		return "", err
+	if len(hosts) > 0 {
+		if err := a.sbx.AllowNetwork(name, hosts); err != nil {
+			return "", err
+		}
 	}
 	// Starts the sandbox, and repairs a stale Docker session.
 	return name, a.sbx.Script(name, "true")

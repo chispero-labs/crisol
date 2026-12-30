@@ -30,7 +30,7 @@ Usage:
   crisol <agent> [folder] [-- agent args]   open an agent in its sandbox
   crisol login <agent> [folder]             sign in to an agent
   crisol key ls|add|rm [provider] [name]    manage API keys, several per provider
-  crisol usage [provider]                   show what your API keys have used
+  crisol usage [claude|provider]            show what your plan and API keys have used
   crisol setup <agent> [folder]             create the sandbox ahead of time
   crisol acp <agent> [--project folder]     serve the agent to an editor over ACP
   crisol ide [install|uninstall] [editor]   run your editors' own Claude in sandboxes

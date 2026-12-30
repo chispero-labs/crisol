@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -37,6 +38,20 @@ func TestReadUsage(t *testing.T) {
 		if _, err := usageSources["openrouter"].readUsage(out); err == nil || err.Error() != want {
 			t.Errorf("%q: got %v, want %s", out, err, want)
 		}
+	}
+}
+
+func TestParseClaude(t *testing.T) {
+	qs, err := parseClaude(`{"is_error":false,"result":"You are using your subscription\n\nCurrent session: 4% used · 1h 11m of 5h · resets Dec 30, 9pm (Europe/Madrid)\nCurrent week (Fable): 0% used\n\nWhat's contributing to your usage?\nLast 24h · 131 requests\n  91%  Check your subagents\n  Top subagents: web-fetch 7%"}`)
+	want := []quota{{"session", "4% used, 1h 11m of 5h", "resets Dec 30, 9pm (Europe/Madrid)"}, {"week (Fable)", "0% used", ""}}
+	if err != nil || !slices.Equal(qs, want) {
+		t.Errorf("got %v, %v", qs, err)
+	}
+	if _, err := parseClaude(`{"is_error":true,"result":"Not logged in\nmore"}`); err == nil || err.Error() != "Not logged in" {
+		t.Errorf("got %v", err)
+	}
+	if _, err := parseClaude("oops"); err == nil {
+		t.Error("want an error")
 	}
 }
 
