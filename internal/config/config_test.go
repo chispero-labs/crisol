@@ -41,7 +41,12 @@ func TestLoad(t *testing.T) {
 	if c, err = Load(write(t, "share_git = false\n")); err != nil || c.ShareGit {
 		t.Errorf("share_git = false was ignored: %v", err)
 	}
-	for _, bad := range []string{"cpu = 2", "[agents.\"Bad Name\"]\nsandbox=\"x\"", "cpus = -1", "["} {
+	c, err = Load(write(t, "[agents.claude]\nmode = \"ask\"\n"))
+	if err != nil || c.Agents["claude"].PermissionMode() != "default" {
+		t.Errorf("mode: %+v, %v", c, err)
+	}
+	for _, bad := range []string{"cpu = 2", "[agents.\"Bad Name\"]\nsandbox=\"x\"", "cpus = -1", "[",
+		"[agents.claude]\nmode = \"yolo\"", "[agents.kiro]\nmode = \"auto\"", "[agents.claude]\nmode = \"auto\"\ncommand = [\"claude\"]"} {
 		if _, err := Load(write(t, bad)); err == nil {
 			t.Errorf("%q: want error", bad)
 		}

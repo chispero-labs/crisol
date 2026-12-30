@@ -93,7 +93,8 @@ agent sessions keep using it.
 Cursor's own agent and VS Code's Copilot are not covered.
 
 - The first start in a project is slow. Prepare it with `crisol setup claude <folder>`.
-- Claude asks for permission as usual, unless the editor chooses another mode.
+- Claude asks for permission as usual, unless you set `mode` (see *Configure*) or the
+  editor chooses another mode.
 - IntelliJ still shows when Claude is working or needs you. The sandbox can only
   report that; it cannot run commands through it. The `air-ide` command and the
   IDE's plugin for Claude are left out.
@@ -155,6 +156,9 @@ github = "gh auth token"
 github = ""                      # not for this agent
 
 [agents.claude]
+# When Claude asks for permission: "auto" (it checks actions itself and asks about
+# risky ones), "ask" or "skip". Without it, the terminal skips and editors ask.
+mode = "auto"
 # HOST:TARGET, read-only unless it ends in :rw. Applied at creation.
 mounts = ["~/agent-shared:/shared"]
 
@@ -168,6 +172,10 @@ network = ["api.my-agent.example:443"]  # extra hosts, for this agent only
 login = ["my-agent", "login"]    # crisol login my-agent
 acp = ["my-agent", "acp"]        # editor
 ```
+
+`mode` applies the next time you open Claude, in the terminal and in editors. A mode
+that you pick in the editor, or pass after `--`, comes first. Auto mode depends on
+your Claude plan and model.
 
 `share_claude` is read-only and never includes conversations, history or login
 files. From `settings` it takes only the model, effort, language, output style,
