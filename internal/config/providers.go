@@ -19,6 +19,9 @@ type Provider struct {
 	Help string
 	// Extra holds NAME=value settings that agents need to use the key.
 	Extra []string
+	// Console is where the user can sign in with a browser to get a key that
+	// uses their plan.
+	Console string
 }
 
 // Providers are the services that crisol can keep several API keys for.
@@ -33,7 +36,8 @@ var Providers = map[string]Provider{
 	// Models, settings that an organization manages, and the plan.
 	"mistral": {Env: "MISTRAL_API_KEY", Hosts: []string{"api.mistral.ai", "chat.mistral.ai", "console.mistral.ai"}, Help: "at https://console.mistral.ai: under Code > Vibe Code CLI for one that uses your plan's Vibe allowance, or under API keys for API usage",
 		// Once signed in, Vibe ignores keys from outside without this.
-		Extra: []string{"VIBE_AUTH_MECHANISM=api_key"}},
+		Extra:   []string{"VIBE_AUTH_MECHANISM=api_key"},
+		Console: "https://console.mistral.ai"},
 	"openai":     {Env: "OPENAI_API_KEY", Hosts: []string{"api.openai.com"}, Help: "at https://platform.openai.com/api-keys"},
 	"openrouter": {Env: "OPENROUTER_API_KEY", Hosts: []string{"openrouter.ai"}, Help: "at https://openrouter.ai/keys"},
 	"xai":        {Env: "XAI_API_KEY", Hosts: []string{"api.x.ai"}, Help: "at https://console.x.ai"},
