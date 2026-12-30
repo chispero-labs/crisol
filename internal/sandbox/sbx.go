@@ -192,6 +192,13 @@ func (s SBX) Script(name, script string) error {
 	return s.quiet("exec", name, "sh", "-c", script)
 }
 
+// Output runs a shell script inside the sandbox and returns what it prints. env
+// holds extra NAME=value settings.
+func (s SBX) Output(name, script string, env ...string) (string, error) {
+	out, err := s.output(append(append([]string{"exec"}, envArgs(env)...), name, "sh", "-c", script)...)
+	return string(out), err
+}
+
 // AllowNetwork lets one sandbox reach extra hosts. Repeating it is harmless.
 func (s SBX) AllowNetwork(name string, hosts []string) error {
 	_, err := s.output("policy", "allow", "network", "--sandbox", name, strings.Join(hosts, ","))
