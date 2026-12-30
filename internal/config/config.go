@@ -65,9 +65,18 @@ type Agent struct {
 	// Secrets adds to the shared ones, or replaces them. An empty command
 	// leaves a shared one out.
 	Secrets map[string]string `toml:"secrets"`
+	// Mode is when Claude asks for permission: auto, ask or skip. Empty leaves
+	// it to the sandbox and the editor.
+	Mode string `toml:"mode"`
 	// Mounts are extra HOST:TARGET folders, read-only unless they end in :rw.
 	Mounts []string `toml:"mounts"`
 }
+
+// modes are Claude's names for the values of Mode.
+var modes = map[string]string{"auto": "auto", "ask": "default", "skip": "bypassPermissions"}
+
+// PermissionMode returns Claude's name for the agent's Mode, or "".
+func (a Agent) PermissionMode() string { return modes[a.Mode] }
 
 // Config is the user's configuration merged over the built-in agents.
 type Config struct {
@@ -108,6 +117,7 @@ func builtin() map[string]Agent {
 			Kits:    []string{claudeACPKit},
 			ACP:     []string{"sh", "-c", claudeACP},
 			Login:   []string{"claude", "auth", "login"},
+			Mode:    "auto",
 			Secret:  "anthropic",
 		},
 		"copilot": {
@@ -219,6 +229,21 @@ func Load(dir string) (*Config, error) {
 		a.Mounts = append(a.Mounts, u.Mounts...)
 		if a.Sandbox == "" {
 			a.Sandbox = "shell"
+		}
+		if u.Mode != "" {
+			a.Mode = u.Mode
+		} else if len(a.Command) > 0 || a.Sandbox != "claude" {
+			a.Mode = "" // The default is only for Claude as crisol starts it.
+		}
+		if a.Mode != "" {
+			switch {
+			case modes[a.Mode] == "":
+				return nil, fmt.Errorf("%s: agent %s: mode must be auto, ask or skip, not %q", path, name, a.Mode)
+			case a.Sandbox != "claude":
+				return nil, fmt.Errorf("%s: agent %s: mode works only for Claude", path, name)
+			case len(a.Command) > 0:
+				return nil, fmt.Errorf("%s: agent %s: set mode or command, not both", path, name)
+			}
 		}
 		cfg.Agents[name] = a
 	}
