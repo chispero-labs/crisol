@@ -111,6 +111,22 @@ func (s SBX) LinkSecret(service, name, command string) error {
 	return s.quiet("secret", "set", service, "--sandbox", name, "--force", "--refresh", "on-demand", "--command", command)
 }
 
+// ShareSecret is LinkSecret for all sandboxes, including existing ones.
+func (s SBX) ShareSecret(service, command string) error {
+	return s.quiet("secret", "set", service, "--force", "--refresh", "on-demand", "--command", command)
+}
+
+// ShareKey returns a command that asks for an API key and stores it on the host
+// for all sandboxes created afterwards. They see a placeholder in env, which
+// sbx replaces in requests to the hosts.
+func (SBX) ShareKey(env string, hosts []string) *exec.Cmd {
+	args := []string{"secret", "set-custom", "--env", env}
+	for _, h := range hosts {
+		args = append(args, "--host", h)
+	}
+	return terminal(args)
+}
+
 // Version returns the output of sbx version.
 func (s SBX) Version() (string, error) {
 	out, err := s.output("version")

@@ -81,6 +81,20 @@ func TestHasSecret(t *testing.T) {
 	}
 }
 
+func TestShare(t *testing.T) {
+	calls := fakeSBX(t, false)
+	if err := (SBX{}).ShareSecret("copilot", "gh auth token"); err != nil {
+		t.Fatal(err)
+	}
+	if want := "secret set copilot --force --refresh on-demand --command gh auth token\n"; calls() != want {
+		t.Errorf("got %q, want %q", calls(), want)
+	}
+	got := strings.Join((SBX{}).ShareKey("K", []string{"a", "b"}).Args, " ")
+	if want := "sbx secret set-custom --env K --host a --host b"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 func TestCreateArgs(t *testing.T) {
 	got := strings.Join(createArgs(Spec{Name: "n", Agent: "claude", Project: "/p", Memory: "8g", CPUs: 4,
 		Mounts: []string{"/a:/a:ro"}, Kits: []string{"k1", "k2"}}), " ")

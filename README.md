@@ -51,27 +51,33 @@ crisol login claude
 | Agent | Login | Where it is kept |
 |---|---|---|
 | Claude | once for all projects | on your computer; sandboxes only see a placeholder |
-| Copilot | once per project, using your `gh` login after asking you | on your computer; sandboxes only see a placeholder |
+| Copilot | for all projects or one, using your `gh` login | on your computer; sandboxes only see a placeholder |
+| Kiro, Lumo, Mistral | for all projects, with an API key | on your computer; sandboxes only see a placeholder |
 | Kiro, Lumo, Mistral, OpenCode | once per project | in that project's sandbox, until it is removed; `sbx secret ls` does not show it |
 
-An agent can use a login without being able to read it. The Claude login is
-available to every sandbox. Copilot's is sent only to Copilot's servers, not to
-GitHub itself, so it does not let the agent push to your repositories.
+`crisol login` asks which one you want where there is a choice. An agent can use a
+login kept on your computer without being able to read it. A login for all
+projects, like Claude's, is available to every sandbox, whichever agent it runs.
+Copilot's is sent only to Copilot's servers, not to GitHub itself, so it does not
+let the agent push to your repositories.
+
+An API key only reaches sandboxes created after you store it; use `crisol rm` to
+start an older one again. Kiro ignores the key in a sandbox where you signed in
+before, and its keys need a paid plan. Lumo keys need a plan with the Lumo API and
+last up to a year, and sessions that use one are not saved to your Proton account.
 
 ### OpenCode with Mistral models
 
-Store a [Mistral API key](https://console.mistral.ai/api-keys) on your computer
-once. It asks for the key, and sandboxes only see a placeholder:
+OpenCode can use the [Mistral API key](https://console.mistral.ai/api-keys) that
+`crisol login mistral` stores for all projects:
 
 ```sh
-sbx secret set-custom --host api.mistral.ai --env MISTRAL_API_KEY
-crisol opencode     # then choose a Mistral model with /models
+crisol login mistral # choose "all projects"
+crisol opencode      # then choose a Mistral model with /models
 ```
 
-Only sandboxes created afterwards get it; use `crisol rm` to start an older one
-again. The key is for all new sandboxes, so Mistral Vibe uses it too, instead of
-its own sign-in. Add `--sandbox <name>` to limit it to one. To keep a key inside
-one project's sandbox instead, run `crisol login opencode` and choose Mistral.
+To keep a key inside one project's sandbox instead, run `crisol login opencode`
+and choose Mistral.
 
 ## Your editor's own Claude
 
