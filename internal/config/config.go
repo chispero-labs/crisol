@@ -117,6 +117,7 @@ func builtin() map[string]Agent {
 			Kits:    []string{claudeACPKit},
 			ACP:     []string{"sh", "-c", claudeACP},
 			Login:   []string{"claude", "auth", "login"},
+			Mode:    "auto",
 			Secret:  "anthropic",
 		},
 		"copilot": {
@@ -229,7 +230,12 @@ func Load(dir string) (*Config, error) {
 		if a.Sandbox == "" {
 			a.Sandbox = "shell"
 		}
-		if a.Mode = u.Mode; a.Mode != "" {
+		if u.Mode != "" {
+			a.Mode = u.Mode
+		} else if len(a.Command) > 0 || a.Sandbox != "claude" {
+			a.Mode = "" // The default is only for Claude as crisol starts it.
+		}
+		if a.Mode != "" {
 			switch {
 			case modes[a.Mode] == "":
 				return nil, fmt.Errorf("%s: agent %s: mode must be auto, ask or skip, not %q", path, name, a.Mode)
