@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/chispero-labs/crisol/internal/config"
@@ -29,11 +30,14 @@ func (a *app) login(t *target) error {
 		}
 	}
 	if ag.SecretCommand != "" || ag.Key != "" {
-		all, err := askScope(ag, os.Stdin, os.Stdout)
+		choice, err := askScope(ag, os.Stdin, os.Stdout)
 		if err != nil {
 			return err
 		}
-		if all {
+		if choice == withBrowser {
+			return a.addPlanKey(ag.Key)
+		}
+		if choice == allProjects {
 			if ag.Key != "" {
 				return a.addKey(ag.Key, defaultKey)
 			}
@@ -73,9 +77,18 @@ func (a *app) login(t *target) error {
 	return nil
 }
 
+type scope int
+
+const (
+	thisProject scope = iota
+	allProjects
+	withBrowser // for all projects too
+)
+
 // askScope asks whether a login is for all projects. Agents cannot read such a
 // login, but every sandbox can act with it, so it is never the default.
-func askScope(ag config.Agent, in io.Reader, out io.Writer) (all bool, err error) {
+func askScope(ag config.Agent, in io.Reader, out io.Writer) (scope, error) {
+	choices := []scope{allProjects, thisProject}
 	if ag.SecretCommand != "" {
 		fmt.Fprintf(out, `This uses your %s login on this computer, taken from:
   %s
@@ -84,6 +97,19 @@ Agents cannot read it. sbx adds it to requests to the %[1]s service only.
   1) all projects: every sandbox can use it, whichever agent it runs
   2) this project only
 `, ag.Secret, ag.SecretCommand)
+	} else if p := config.Providers[ag.Key]; p.Console != "" {
+		choices = []scope{withBrowser, allProjects, thisProject}
+		fmt.Fprintf(out, `How do you want to sign in?
+
+  1) all projects, with your subscription. You sign in with the browser, which
+     creates an API key for your plan.
+  2) all projects, with an API key that you paste.
+     Get a key %s
+  3) this project only, with a login kept inside its sandbox
+
+With 1 and 2 the key is kept on this computer. Agents that use this provider can
+act with it, but only see a placeholder.
+`, p.Help)
 	} else {
 		fmt.Fprintf(out, `How do you want to sign in?
 
@@ -91,15 +117,14 @@ Agents cannot read it. sbx adds it to requests to the %[1]s service only.
      provider can act with it, but only see a placeholder.
      Get a key %s
   2) this project only, with a login kept inside its sandbox
-`, config.Providers[ag.Key].Help)
+`, p.Help)
 	}
-	fmt.Fprint(out, "Choose 1 or 2, or press Enter to cancel: ")
+	fmt.Fprint(out, "Choose a number, or press Enter to cancel: ")
 	answer, _ := bufio.NewReader(in).ReadString('\n')
-	switch strings.TrimSpace(answer) {
-	case "1":
-		return true, nil
-	case "2":
-		return false, nil
+	for i, choice := range choices {
+		if strings.TrimSpace(answer) == strconv.Itoa(i+1) {
+			return choice, nil
+		}
 	}
-	return false, errors.New("cancelled")
+	return 0, errors.New("cancelled")
 }

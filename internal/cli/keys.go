@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -18,6 +19,7 @@ import (
 const (
 	keyUsage   = "usage: crisol key ls, crisol key add <provider> [name] or crisol key rm <provider> [name]"
 	defaultKey = "default"
+	planKey    = "plan" // from signing in with a browser
 )
 
 // keyStore maps providers to key names to placeholders. sbx has the real keys;
@@ -145,8 +147,28 @@ func (a *app) listKeys() error {
 	return nil
 }
 
-// addKey stores a key, or replaces the one with the same name.
+// addKey asks for a key and stores it, or replaces the one with the same name.
 func (a *app) addKey(provider, name string) error {
+	p := config.Providers[provider]
+	fmt.Printf("Adding the %s key %q. Get one %s\n", provider, name, p.Help)
+	return a.storeKey(provider, name, func(placeholder string) error {
+		return a.sbx.StoreKey(placeholder, p.Hosts).Run()
+	})
+}
+
+// addPlanKey signs in with the browser and stores the key that this creates.
+func (a *app) addPlanKey(provider string) error {
+	p := config.Providers[provider]
+	key, err := newSignIn(p.Console).key(context.Background(), os.Stdout)
+	if err != nil {
+		return err
+	}
+	return a.storeKey(provider, planKey, func(placeholder string) error {
+		return a.sbx.StoreKeyValue(placeholder, p.Hosts, key)
+	})
+}
+
+func (a *app) storeKey(provider, name string, save func(placeholder string) error) error {
 	store, err := a.loadKeys()
 	if err != nil {
 		return err
@@ -155,9 +177,7 @@ func (a *app) addKey(provider, name string) error {
 	if placeholder == "" {
 		placeholder = "crisol-" + provider + "-" + name + "-" + strings.ToLower(rand.Text())
 	}
-	p := config.Providers[provider]
-	fmt.Printf("Adding the %s key %q. Get one %s\n", provider, name, p.Help)
-	if err := a.sbx.StoreKey(placeholder, p.Hosts).Run(); err != nil {
+	if err := save(placeholder); err != nil {
 		return err
 	}
 	if store[provider] == nil {

@@ -52,6 +52,7 @@ crisol login claude
 |---|---|---|
 | Claude | once for all projects | on your computer; sandboxes only see a placeholder |
 | Copilot | for all projects or one, using your `gh` login | on your computer; sandboxes only see a placeholder |
+| Mistral | for all projects, with your subscription: sign in once with the browser | on your computer, as an API key for your plan; sandboxes only see a placeholder |
 | Kiro, Lumo, Mistral | for all projects, with an API key | on your computer; sandboxes only see a placeholder |
 | Kiro, Lumo, Mistral, OpenCode | once per project | in that project's sandbox, until it is removed; `sbx secret ls` does not show it |
 
@@ -94,8 +95,9 @@ The providers are `anthropic`, `google`, `groq`, `kiro`, `lumo`, `mistral`, `ope
 `openrouter` and `xai`. OpenCode gets a key for each of them that you have, except
 Kiro's and Lumo's. Your own agents get those named in their `providers`.
 
-Mistral has two kinds of key. One from *Code > Vibe Code CLI* in its console uses your
-plan's Vibe allowance; one from *API keys* uses the API allowance, then pay-as-you-go.
+Mistral has two kinds of key. `crisol login mistral` can create one for your plan and
+stores it as `plan`; run it again if the key stops working. Keys from *API keys* in its
+console use the API allowance, then pay-as-you-go.
 To use your plan in every project, add the first one, for example as `plan`.
 
 `crisol usage` shows the quotas of your Claude subscription, and the plan, quotas and

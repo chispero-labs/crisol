@@ -127,6 +127,15 @@ func (SBX) StoreKey(placeholder string, hosts []string) *exec.Cmd {
 	return terminal(args)
 }
 
+// StoreKeyValue is StoreKey for a key that is already known. The key is passed
+// on stdin, because other programs can see arguments.
+func (s SBX) StoreKeyValue(placeholder string, hosts []string, key string) error {
+	cmd := s.StoreKey(placeholder, hosts)
+	cmd.Args = append(cmd.Args, "--value-stdin")
+	cmd.Stdin = strings.NewReader(key)
+	return cmd.Run()
+}
+
 // DeleteKey removes a key that StoreKey stored.
 func (s SBX) DeleteKey(placeholder string) error {
 	return s.quiet("secret", "rm", "--placeholder", placeholder, "--force")
